@@ -7,14 +7,14 @@ function makeSvg(graph: Graph) {
   const unit = Math.max(.65, Math.min(graph.width, graph.height) / 470)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${graph.width} ${graph.height}" role="img" aria-labelledby="visual-title visual-description">
 <title id="visual-title">${escape(graph.title)}</title><desc id="visual-description">${escape(overview(graph))} Uncertain connections use dashed lines.</desc>
-<defs><marker id="tip" markerWidth="6" markerHeight="6" refX="8" refY="5" viewBox="0 0 9 10" orient="auto"><path fill="#495759" d="M0 0 9 5 0 10Z"/></marker></defs>
+<defs><marker id="tip" markerWidth="6" markerHeight="6" refX="8" refY="5" viewBox="0 0 9 10" orient="auto"><path fill="#536984" d="M0 0 9 5 0 10Z"/></marker></defs>
 <rect width="100%" height="100%" fill="#f8f7f3"/>
 ${graph.edges.filter(edge => edge.geometry.length > 1).map(edge => {
   const uncertain = !connected(edge)
   const [x, y] = edge.geometry[Math.floor(edge.geometry.length / 2)]
   const box = edge.label?.box
   const label = edge.label?.text
-  return `<g><title>${escape((nodeById(graph, edge.source)?.text || 'Unknown source') + ' to ' + (nodeById(graph, edge.target)?.text || 'Unknown target') + (label ? ', ' + label : '') + (uncertain ? ', needs review' : ''))}</title><polyline points="${edge.geometry.map(point => point.join(',')).join(' ')}" fill="none" stroke="${uncertain ? '#82501a' : '#495759'}" stroke-width="${1.7*unit}" ${uncertain ? 'stroke-dasharray="5 4"' : 'marker-end="url(#tip)"'}/>${label ? `<text x="${box ? box.x + box.width / 2 : x + 7*unit}" y="${box ? box.y + box.height / 2 : y - 6*unit}" text-anchor="middle" dominant-baseline="central" fill="#534022" stroke="#f8f7f3" stroke-width="${4*unit}" paint-order="stroke" font-family="sans-serif" font-size="${11*unit}">${escape(label)}</text>` : ''}</g>`
+  return `<g><title>${escape((nodeById(graph, edge.source)?.text || 'Unknown source') + ' to ' + (nodeById(graph, edge.target)?.text || 'Unknown target') + (label ? ', ' + label : '') + (uncertain ? ', needs review' : ''))}</title><polyline points="${edge.geometry.map(point => point.join(',')).join(' ')}" fill="none" stroke="${uncertain ? '#82501a' : '#536984'}" stroke-width="${1.7*unit}" ${uncertain ? 'stroke-dasharray="5 4"' : 'marker-end="url(#tip)"'}/>${label ? `<text x="${box ? box.x + box.width / 2 : x + 7*unit}" y="${box ? box.y + box.height / 2 : y - 6*unit}" text-anchor="middle" dominant-baseline="central" fill="#534022" stroke="#f8f7f3" stroke-width="${4*unit}" paint-order="stroke" font-family="sans-serif" font-size="${11*unit}">${escape(label)}</text>` : ''}</g>`
 }).join('')}
 ${graph.nodes.map(node => {
   const { x, y, width: w, height: h } = node.box
@@ -24,7 +24,7 @@ ${graph.nodes.map(node => {
     : node.type === 'decision'
     ? `<polygon points="${x+w/2},${y} ${x+w},${y+h/2} ${x+w/2},${y+h} ${x},${y+h/2}"/>`
     : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${node.type === 'start' || node.type === 'end' ? h/2 : 5*unit}"/>`
-  const content = `<g fill="${node.type === 'decision' ? '#d9f5ef' : '#fff'}" stroke="#496461" stroke-width="${1.4*unit}"><title>${escape(node.symbol ? symbolName[node.symbol] : typeName[node.type])}: ${label}</title>${geometry}<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dominant-baseline="central" fill="#152523" stroke="none" font-family="sans-serif" font-size="${Math.min(13*unit, h*.36, w*.78/Math.max(1,node.text.length*.54))}">${label}</text></g>`
+  const content = `<g fill="${node.type === 'decision' ? '#e2ebf7' : '#fff'}" stroke="#607b9b" stroke-width="${1.4*unit}"><title>${escape(node.symbol ? symbolName[node.symbol] : typeName[node.type])}: ${label}</title>${geometry}<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dominant-baseline="central" fill="#202c3a" stroke="none" font-family="sans-serif" font-size="${Math.min(13*unit, h*.36, w*.78/Math.max(1,node.text.length*.54))}">${label}</text></g>`
   return content
 }).join('')}
 ${(graph.annotations || []).map(note => {
@@ -70,7 +70,7 @@ export function htmlExport(graph: Graph) {
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(graph.title)} — DiagramAlive</title>
 <style>
-:root{color-scheme:light dark;font:100%/1.55 system-ui,sans-serif}body{margin:auto;max-width:74rem;padding:2rem;color:#263531;background:#f8f7f3}a{color:#07574e;text-underline-offset:.19em} :focus-visible{outline:3px solid #a26015;outline-offset:4px}main{display:grid;grid-template-columns:minmax(15rem,.85fr) minmax(19rem,1fr);gap:2rem}svg{width:100%;max-height:75vh}article{padding:.5rem 1rem 1rem;border:1px solid #798980;border-radius:.6rem;margin:.65rem 0}article:target{border:3px solid #23796f}input{font:inherit;padding:.45rem;max-width:100%}h2,h3,h4{line-height:1.2}ol{padding-left:1.5rem}.skip{position:absolute;left:-9999px}.skip:focus{left:1rem;top:1rem;background:Canvas;padding:.5rem}@media(prefers-color-scheme:dark){body{background:#14201e;color:#f1f8f4}a{color:#74e1ca}}@media(max-width:670px){body{padding:1rem}main{display:block}}
+:root{color-scheme:light dark;font:100%/1.55 system-ui,sans-serif}body{margin:auto;max-width:74rem;padding:2rem;color:#243348;background:#f8f7f3}a{color:#365778;text-underline-offset:.19em} :focus-visible{outline:3px solid #a26015;outline-offset:4px}main{display:grid;grid-template-columns:minmax(15rem,.85fr) minmax(19rem,1fr);gap:2rem}svg{width:100%;max-height:75vh}article{padding:.5rem 1rem 1rem;border:1px solid #8295ad;border-radius:.6rem;margin:.65rem 0}article:target{border:3px solid #4c719b}input{font:inherit;padding:.45rem;max-width:100%}h2,h3,h4{line-height:1.2}ol{padding-left:1.5rem}.skip{position:absolute;left:-9999px}.skip:focus{left:1rem;top:1rem;background:Canvas;padding:.5rem}@media(prefers-color-scheme:dark){body{background:#1a2738;color:#eef3fb}a{color:#b6ceed}}@media(max-width:670px){body{padding:1rem}main{display:block}}
 </style></head><body><a class="skip" href="#outline">Skip to process outline</a><header><h1>${escape(graph.title)}</h1>
 <p>${graph.reviewed ? 'Reviewed' : 'Automatically reconstructed. Reading order and branch relationships await review.'}</p>
 <p>${escape(overview(graph))}</p>${graph.description ? '<p>' + escape(graph.description) + '</p>' : ''}</header>

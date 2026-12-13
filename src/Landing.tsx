@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronRight, CircleCheck, FileImage,
+  ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleCheck, FileImage,
   GitBranch, Keyboard, List, Network, ScanLine, SlidersHorizontal, Upload,
 } from 'lucide-react'
 import { GraphDrawing } from './GraphView'
@@ -73,9 +73,24 @@ function ProductPreview() {
 }
 
 const workflow = [
-  { icon: Upload, title: 'Upload a flowchart', detail: 'Start with a screenshot, a photo of a printed diagram, or a single-page PDF.' },
-  { icon: SlidersHorizontal, title: 'Review the reconstruction', detail: 'Compare the detected steps and arrows with the original. Correct anything that needs a closer look.' },
-  { icon: GitBranch, title: 'Explore and share', detail: 'Follow branches in the diagram or outline. Export a standalone HTML file that works offline.' },
+  { icon: Upload, title: 'Upload a flowchart', detail: 'Start with a screenshot, a photo of a printed diagram, or a single-page PDF. DiagramAlive reads the labels and traces the arrows to rebuild the flow.' },
+  { icon: SlidersHorizontal, title: 'Review the reconstruction', detail: 'Compare the reconstruction with the original side by side. Review flagged connections and correct step labels or arrow directions where needed.' },
+  { icon: GitBranch, title: 'Explore and share', detail: 'Search for a step, trace a confirmed route, or follow branches in the outline. Export a standalone HTML file to share the process offline.' },
+]
+
+const practicalQuestions = [
+  {
+    question: 'Which flowcharts work best?',
+    answer: 'Clear printed and digital flowcharts with readable labels and visible arrowheads give the best results. Faint arrows and crowded layouts are more likely to need review.',
+  },
+  {
+    question: 'What can I export?',
+    answer: 'Use HTML for an offline diagram and searchable outline, SVG for a scalable graphic, JSON for the structured graph, or plain text for the steps and branches.',
+  },
+  {
+    question: 'How long is my upload kept?',
+    answer: 'Guest uploads expire after 24 hours. Use Save project to keep your original and corrections for 30 days and reopen them from a private project link.',
+  },
 ]
 
 export default function Landing({ upload, demo }: { upload: () => void; demo: () => void }) {
@@ -128,6 +143,21 @@ export default function Landing({ upload, demo }: { upload: () => void; demo: ()
         <h3>Have a flowchart ready?</h3>
         <p>Start with your own diagram. No account is needed.</p>
         <button className="button primary" onClick={upload}>Upload your diagram <ChevronRight size={17}/></button>
+      </div>
+    </section>
+
+    <section className="home-practical" aria-labelledby="practical-title">
+      <div className="home-shell">
+        <div className="home-practical-heading">
+          <p className="home-kicker">Files and sharing</p>
+          <h2 id="practical-title">Before you upload.</h2>
+        </div>
+        <div className="home-practical-list">
+          {practicalQuestions.map(({ question, answer }, index) => <details key={question} open={index === 0}>
+            <summary>{question}<ChevronDown size={17} aria-hidden="true"/></summary>
+            <p>{answer}</p>
+          </details>)}
+        </div>
       </div>
     </section>
 
