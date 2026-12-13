@@ -1,6 +1,7 @@
-import { useLayoutEffect, useId, useRef, useState } from 'react'
+import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointer } from 'react'
-import { Focus, LocateFixed, Minus, Plus } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { Focus, LocateFixed, Minus, Network, Plus } from 'lucide-react'
 import { center, nodeById, symbolName, typeName } from './model'
 import type { Edge, Graph, Node, Point } from './model'
 
@@ -20,35 +21,49 @@ function labelPosition(edge: Edge): Point {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 }
 
-function wrap(text: string, limit: number) {
-  const lines: string[] = []
-  for (const word of text.split(/\s+/)) {
-    if (lines.length && lines[lines.length - 1].length + word.length < limit) lines[lines.length - 1] += ' ' + word
-    else lines.push(word)
-  }
-  return lines.flatMap(line => line.length > limit ? line.match(new RegExp('.{1,' + limit + '}', 'gu')) || [line] : [line])
+function textUnits(text: string) {
+  return [...text].reduce((width,char) => width + (/\s/.test(char) ? .31
+    : /[ilI!.,'|]/.test(char) ? .29 : /[MWmw@]/.test(char) ? .78 : /[A-Z]/.test(char) ? .65 : .52),0)
 }
 
+function wrap(text: string, width: number) {
+  const lines: string[] = []
+  for (const word of text.split(/\s+/)) {
+    const last = lines.at(-1)
+    if (last && textUnits(last + ' ' + word) <= width) lines[lines.length-1] = last + ' ' + word
+    else if (textUnits(word) <= width) lines.push(word)
+    else {
+      let part = ''
+      for (const char of word) {
+        if (part && textUnits(part + char) > width) { lines.push(part); part = '' }
+        part += char
+      }
+      if (part) lines.push(part)
+    }
+  }
+  return lines
+}
 function drawingUnit(graph: Graph) { return Math.max(.56, Math.min(graph.width, graph.height) / 470) }
 function nodeFont(node: Node, unit: number) {
   return Math.min(16.5*unit,node.box.height*.42,node.box.width*.25)
 }
 
-export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, route = [], lit = 0, overlay = false, matches, candidates, selectedNote, onNote }: {
+export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, route = [], lit = 0, overlay = false, matches, candidates, selectedNote, onNote, viewport, onFocusNode }: {
   graph: Graph; selected?: string; selectedEdge?: string; onNode?: (id: string) => void; onEdge?: (id: string) => void
-  route?: Edge[]; lit?: number; overlay?: boolean; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void
+  route?: Edge[]; lit?: number; overlay?: boolean; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void; viewport?: [number, number, number, number]; onFocusNode?: (id: string) => void
 }) {
   const marker = useId().replaceAll(':', '')
   const unit = drawingUnit(graph)
   const active = new Set(route.slice(0, lit).map(edge => edge.id))
   const currentNodes = new Set(route.slice(0, lit).flatMap(edge => [edge.source, edge.target]))
   return (
-    <svg className={overlay ? 'drawing overlay-drawing' : 'drawing'} viewBox={`0 0 ${graph.width} ${graph.height}`} aria-label={overlay ? 'Detections on original image' : 'Interactive flowchart'} role={overlay ? undefined : "group"} aria-hidden={overlay || undefined}>
+    <svg className={overlay ? 'drawing overlay-drawing' : 'drawing'} viewBox={(viewport ?? [0, 0, graph.width, graph.height]).join(' ')} aria-label={overlay ? 'Detections on original image' : 'Interactive flowchart'} role={overlay ? undefined : "group"} aria-hidden={overlay || undefined}>
       <defs>
-        {['normal', 'active', 'warning'].map(name => <marker key={name} id={marker + name} viewBox="0 0 9 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path className={`arrow-${name}`} d="M0 0 9 5 0 10z"/></marker>)}
+        {['normal', 'active', 'route', 'warning'].map(name => <marker key={name} id={marker + name} viewBox="0 0 9 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path className={`arrow-${name}`} d="M0 0 9 5 0 10z"/></marker>)}
       </defs>
       {graph.edges.filter(edge => edge.geometry.length > 1).map(edge => {
-        const color = edge.uncertain || edge.direction === 'unknown' ? 'warning' : active.has(edge.id) || selected === edge.source || selectedEdge === edge.id ? 'active' : 'normal'
+        const color = edge.uncertain || edge.direction === 'unknown' ? 'warning' : active.has(edge.id) ? 'route'
+          : selected === edge.source || selectedEdge === edge.id ? 'active' : 'normal'
         const points = edge.geometry.map(point => point.join(',')).join(' ')
         const [x, y] = labelPosition(edge)
         const text = edge.label?.text
@@ -57,7 +72,7 @@ export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, ro
         return <g key={edge.id} className={'svg-edge ' + color + (selectedEdge === edge.id ? ' edge-selected' : '')}
           onClick={onEdge ? event => { event.stopPropagation(); onEdge(edge.id) } : undefined}>
           <polyline className="wire-hit" points={points} fill="none" strokeWidth={17 * unit}/>
-          <polyline className="wire" pathLength={!overlay && color !== 'warning' ? 1 : undefined} points={points} fill="none" strokeWidth={1.7 * unit} markerEnd={!overlay && edge.direction === 'forward' ? `url(#${marker + color})` : undefined}/>
+          <polyline className="wire" pathLength={!overlay && color !== 'warning' ? 1 : undefined} points={points} fill="none" strokeWidth={(color === 'route' ? 3 : 1.7) * unit} markerEnd={!overlay && edge.direction === 'forward' ? `url(#${marker + color})` : undefined}/>
           {!overlay && text && <g className="wire-label">
             <rect x={x - badgeWidth/2} y={y - labelSize*.87} width={badgeWidth} height={labelSize*1.74} rx={5*unit}/>
             <text x={x} y={y + .2*unit} fontSize={labelSize} textAnchor="middle" dominantBaseline="central">{text}</text>
@@ -70,16 +85,23 @@ export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, ro
         const text = node.text || 'Untitled'
         let size = nodeFont(node,unit)
         const textWidth=node.box.width*(node.type==='decision' ? .68 : .90)
-        let lines = wrap(text,Math.max(4,Math.floor(textWidth/(size*.55))))
-        if (lines.length*size*1.18>node.box.height*.79) {
-          size=Math.min(size, node.box.height*.74/(lines.length*1.18))
-          lines=wrap(text,Math.max(4,Math.floor(textWidth/(size*.55))))
+        let lines = wrap(text,textWidth/size)
+        if (lines.length>1) {
+          const single = Math.min(size,textWidth/textUnits(text))
+          if (single>=size*.82) {
+            lines = [text]
+            size = single
+          } else if (lines.length*size*1.18>node.box.height*.82) {
+            size = Math.min(size,node.box.height*.79/(lines.length*1.18))
+            lines = wrap(text,textWidth/size)
+          }
         }
         return <g key={node.id} className={`svg-node ${node.type} ${selected === node.id ? 'selected' : ''} ${currentNodes.has(node.id) ? 'on-route' : ''} ${candidates?.has(node.id) ? 'candidate' : ''}`}
           style={{ opacity: visible ? undefined : .27, '--shape-stroke': unit * 1.45 } as React.CSSProperties}
-          role={onNode && !overlay ? 'button' : undefined} tabIndex={onNode && !overlay ? 0 : undefined}
+          data-step-id={!overlay ? node.id : undefined} role={onNode && !overlay ? 'button' : undefined} tabIndex={onNode && !overlay ? 0 : undefined}
           aria-label={onNode ? `${node.symbol ? symbolName[node.symbol] : typeName[node.type]}, ${node.text}` : undefined}
           aria-pressed={onNode ? selected === node.id : undefined}
+          onFocus={onFocusNode ? event => { if (event.currentTarget.matches(':focus-visible')) onFocusNode(node.id) } : undefined}
           onClick={onNode ? event => { event.stopPropagation(); onNode(node.id) } : undefined}
           onKeyDown={onNode ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNode(node.id) } } : undefined}>
           <title>{node.text}</title>
@@ -111,67 +133,138 @@ export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, ro
   )
 }
 
-export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote }: {
+function drawingBounds(graph: Graph, edges?: Edge[]) {
+  const points: Point[] = []
+  const ids = edges && new Set(edges.flatMap(edge => [edge.source,edge.target]))
+  for (const node of graph.nodes) {
+    if (ids && !ids.has(node.id)) continue
+    const { x,y,width,height } = node.box
+    points.push([x,y],[x+width,y+height])
+  }
+  for (const edge of edges ?? graph.edges) {
+    for (const point of edge.geometry) points.push(point)
+    const box = edge.label?.box
+    if (box) points.push([box.x,box.y],[box.x+box.width,box.y+box.height])
+  }
+  if (!edges) for (const note of graph.annotations ?? []) {
+    const { x,y,width,height } = note.box
+    points.push([x,y],[x+width,y+height])
+  }
+  if (!points.length) return { x: 0,y: 0,width: graph.width,height: graph.height }
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity
+  for (const [x,y] of points) {
+    minX=Math.min(x,minX); minY=Math.min(y,minY); maxX=Math.max(x,maxX); maxY=Math.max(y,maxY)
+  }
+  const padding = Math.max(10, drawingUnit(graph)*16)
+  return { x: minX-padding,y: minY-padding,width: maxX-minX+padding*2,height: maxY-minY+padding*2 }
+}
+
+export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote, visible }: {
   graph: Graph; selected?: string; selectedEdge?: string; onNode: (id: string) => void; onEdge: (id: string) => void
-  route: Edge[]; lit: number; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void
+  route: Edge[]; lit: number; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void; visible: boolean
 }) {
-  const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [camera, setCamera] = useState<{ zoom: number; center?: Point }>({ zoom: 1 })
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const [dragging, setDragging] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
-  const priorSelection = useRef(selected)
-
-  function focusStep(force = true) {
-    const box = stage.current?.getBoundingClientRect()
-    const node = nodeById(graph,selected)
-    if (!box || !node) return
-    const fit = Math.min(box.width/graph.width,box.height/graph.height)
-    if (fit<=0) return
-    const currentSize = nodeFont(node,drawingUnit(graph))*fit*zoom
-    const [x,y] = center(node)
-    const outside = Math.abs((x-graph.width/2)*fit*zoom+pan.x)>box.width*.45
-      || Math.abs((y-graph.height/2)*fit*zoom+pan.y)>box.height*.45
-    if (!force && currentSize>=10 && !outside) return
-    const next = Math.min(20,Math.max(zoom,14/(nodeFont(node,drawingUnit(graph))*fit)))
-    setZoom(next)
-    setPan({ x: (graph.width/2-x)*fit*next, y: (graph.height/2-y)*fit*next })
+  const previous = useRef(selected)
+  const previousRoute = useRef<Edge[] | undefined>(undefined)
+  const drag = useRef<{ id: number; x: number; y: number; center: Point; scale: number } | null>(null)
+  const bounds = useMemo(() => drawingBounds(graph),[graph])
+  const full: Point = [bounds.x+bounds.width/2,bounds.y+bounds.height/2]
+  const point = camera.center ?? full
+  const fit = Math.min(size.width/bounds.width,size.height/bounds.height)
+  const scale = fit*camera.zoom
+  let viewport: [number, number, number, number] | undefined
+  if (scale>0) {
+    const width=size.width/scale
+    const height=size.height/scale
+    viewport=[point[0]-width/2,point[1]-height/2,width,height]
   }
 
   useLayoutEffect(() => {
-    if (priorSelection.current !== selected) focusStep(false)
-    priorSelection.current = selected
-  }, [selected])
-  const drag = useRef<{ x: number; y: number; pan: typeof pan } | null>(null)
+    const element = stage.current
+    if (!element) return
+    let previousWidth = 0
+    let previousHeight = 0
+    const observer = new ResizeObserver(([entry]) => {
+      const { width,height } = entry.contentRect
+      if (width<=0 || height<=0 || (width === previousWidth && height === previousHeight)) return
+      previousWidth = width
+      previousHeight = height
+      // Keep the SVG projection in step with CSS before the resized frame paints.
+      flushSync(() => setSize({ width,height }))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  function focusStep(id: string | undefined, force = true) {
+    const node = nodeById(graph,id)
+    if (!node || !fit) return
+    const next = center(node)
+    const offscreen = Math.abs((next[0]-point[0])*scale)>size.width*.43
+      || Math.abs((next[1]-point[1])*scale)>size.height*.43
+    const pixels = nodeFont(node,drawingUnit(graph))*fit
+    if (!force && pixels*camera.zoom>=10 && !offscreen) return
+    setCamera({ center: next, zoom: Math.min(20,Math.max(camera.zoom,15/pixels)) })
+  }
+
+  useLayoutEffect(() => {
+    if (!visible || !fit || !stage.current?.clientWidth) return
+    if (previousRoute.current !== route) {
+      previousRoute.current = route
+      if (route.length) {
+        const target = drawingBounds(graph,route)
+        setCamera({ center: [target.x+target.width/2,target.y+target.height/2],
+          zoom: Math.min(3,Math.max(.45,Math.min(size.width/target.width,size.height/target.height)/fit)) })
+      }
+    }
+    if (previous.current !== selected) {
+      previous.current = selected
+      focusStep(selected,false)
+    }
+  }, [fit,graph,route,selected,visible])
+
   function start(event: ReactPointer<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as Element).closest('.svg-node, .svg-edge, .svg-annotation, button')) return
+    if (!scale || event.button !== 0 || !event.isPrimary || (event.target as Element).closest('.svg-node, .svg-edge, .svg-annotation, button')) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { x: event.clientX, y: event.clientY, pan }
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, center: point, scale }
     setDragging(true)
   }
   function move(event: ReactPointer<HTMLDivElement>) {
-    if (!drag.current) return
     const initial = drag.current
-    setPan({ x: initial.pan.x + event.clientX - initial.x, y: initial.pan.y + event.clientY - initial.y })
+    if (!initial || initial.id !== event.pointerId) return
+    setCamera(value => ({ ...value, center: [
+      initial.center[0] - (event.clientX-initial.x)/initial.scale,
+      initial.center[1] - (event.clientY-initial.y)/initial.scale,
+    ] }))
   }
-  function stop() { drag.current = null; setDragging(false) }
-  function scale(by: number) {
-    const next = Math.max(.45, Math.min(20, Math.round((zoom+by*Math.max(1,zoom/1.6))*20)/20))
-    setPan({ x: pan.x*next/zoom, y: pan.y*next/zoom })
-    setZoom(next)
+  function stop(event: ReactPointer<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return
+    drag.current = null
+    setDragging(false)
   }
-  return <div className={'graph-area' + (dragging ? ' dragging' : '')} onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop}>
-    <div ref={stage} className="graph-stage">
-      <div className="graph-transform" style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom})` }}>
-        <GraphDrawing {...{ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote }} />
-      </div>
+
+  function zoom(by: number) {
+    setCamera(value => ({ ...value, zoom: Math.max(.45,Math.min(20,Math.round((value.zoom+by*Math.max(1,value.zoom/1.6))*20)/20)) }))
+  }
+
+  return <div className={'graph-area' + (dragging ? ' dragging' : '')}>
+    <div ref={stage} className="graph-stage" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
+      <GraphDrawing {...{ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote, viewport }}
+        onFocusNode={id => focusStep(id,false)}/>
+      {!graph.nodes.length && <div className="empty-canvas"><Network size={27}/><strong>No steps yet</strong><span>Add a step from the inspector to start reconstructing the diagram.</span></div>}
     </div>
-    <div className="graph-legend" aria-label="Canvas legend"><span><i/> Selected</span><span><i/> Needs review</span></div>
-    <div className="zoom-controls" aria-label="Canvas zoom">
-      <button title="Zoom out" aria-label="Zoom out" onClick={() => scale(-.15)} disabled={zoom <= .45}><Minus size={15}/></button>
-      <output aria-label="Zoom level">{Math.round(zoom*100)}%</output>
-      <button title="Zoom in" aria-label="Zoom in" onClick={() => scale(.15)} disabled={zoom >= 20}><Plus size={15}/></button>
-      <button title="Focus selected step" aria-label="Focus selected step" onClick={() => focusStep()} disabled={!selected}><Focus size={15}/></button>
-      <button className="fit" title="Fit to canvas" aria-label="Fit to canvas" onClick={() => { setPan({x: 0, y: 0}); setZoom(1) }}><LocateFixed size={15}/></button>
+    <div className="canvas-footer">
+      <div className="graph-legend" aria-label="Canvas legend"><span><i/> Selected</span><span><i/> Needs review</span>{route.length>0 && <span><i/> Route</span>}</div>
+      <div className="zoom-controls" aria-label="Canvas zoom">
+        <button title="Zoom out" aria-label="Zoom out" onClick={() => zoom(-.15)} disabled={camera.zoom <= .45}><Minus size={16}/></button>
+        <output aria-label="Zoom level">{Math.round(camera.zoom*100)}%</output>
+        <button title="Zoom in" aria-label="Zoom in" onClick={() => zoom(.15)} disabled={camera.zoom >= 20}><Plus size={16}/></button>
+        <button title="Focus selected step" aria-label="Focus selected step" onClick={() => focusStep(selected)} disabled={!selected}><Focus size={16}/></button>
+        <button className="fit" title="Fit to canvas" aria-label="Fit to canvas" onClick={() => setCamera({ zoom: 1 })}><LocateFixed size={16}/></button>
+      </div>
     </div>
   </div>
 }

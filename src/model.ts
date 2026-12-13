@@ -69,55 +69,6 @@ export function loopEdges(graph: Graph) {
   return loops
 }
 
-export function pathToEnd(graph: Graph, from?: string, preferred?: string) {
-  const start = from || ordered(graph)[0]?.id
-  if (!start) return []
-  const queue = [{ id: start, route: [] as Edge[] }]
-  const visited = new Set([start])
-  for (let i = 0; i < queue.length; i++) {
-    const { id, route } = queue[i]
-    if ((route.length || !preferred) && nodeById(graph, id)?.type === 'end') return route
-    const edges = outgoing(graph, id).filter(connected)
-    for (const edge of route.length || !preferred ? edges : edges.filter(edge => edge.id === preferred)) {
-      if (!edge.target || visited.has(edge.target)) continue
-      visited.add(edge.target)
-      queue.push({ id: edge.target, route: [...route, edge] })
-    }
-  }
-  return []
-}
-
-export function routesToEnds(graph: Graph, from: string, limit = 8) {
-  const canFinish = new Set(graph.nodes.filter(node => node.type === 'end').map(node => node.id))
-  const stack = [...canFinish]
-  while (stack.length) {
-    const current = stack.pop()!
-    for (const edge of incoming(graph,current).filter(connected)) {
-      if (edge.source && !canFinish.has(edge.source)) {
-        canFinish.add(edge.source)
-        stack.push(edge.source)
-      }
-    }
-  }
-  if (!canFinish.has(from)) return []
-  const results: Edge[][] = []
-  const pending = [{ step: from, path: [] as Edge[], visited: new Set([from]) }]
-  let inspected = 0
-  while (pending.length && results.length < limit && inspected++ < 2000) {
-    const current = pending.pop()!
-    if (nodeById(graph,current.step)?.type === 'end') {
-      if (current.path.length) results.push(current.path)
-      continue
-    }
-    for (const edge of outgoing(graph,current.step).filter(connected).reverse()) {
-      if (edge.target && canFinish.has(edge.target) && !current.visited.has(edge.target)) {
-        pending.push({ step: edge.target, path: [...current.path,edge], visited: new Set([...current.visited,edge.target]) })
-      }
-    }
-  }
-  return results
-}
-
 export function reviews(graph: Graph): Review[] {
   const items: Review[] = graph.notices.filter(item => item.id !== 'components' && (item.id !== 'isolated-text' || !graph.annotations || graph.annotations.some(note => note.confidence.score < .66)))
   const visited = new Set<string>()

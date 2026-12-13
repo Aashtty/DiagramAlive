@@ -30,7 +30,7 @@ Open http://127.0.0.1:8000. The service uses loopback by default. Its settings i
 
 1. Open an example from **Samples** or select **Upload diagram**. The timeline shows OCR, shape detection, arrow tracing, and graph validation.
 2. Open **Items to review** to inspect proposed connections against the highlighted source. You can confirm, change, or acknowledge issues. You can also edit steps and connections directly, position an overlay on the image, and undo or redo.
-3. Use **Diagram** or **Outline** to find steps, follow predecessors and successors, and choose branches. **View paths** lists routes through confirmed connections. **Trace a path** animates one route and stops at the end. The outline describes return connections. Use **Focus selected step** for dense charts and **Enlarge original** to zoom and scroll through the source.
+3. Use **Diagram** or **Outline** to find steps, follow predecessors and successors, and choose branches. **View paths** lists routes through confirmed connections. **Trace a path** follows a route to an explicit End or the last connected step. When an unresolved arrow blocks the route, open **Review next connection** from the trace. The outline identifies return connections. Use **Focus selected step** for dense charts, **Fullscreen reconstruction** for more canvas space, and **Enlarge original** to zoom and scroll through the source.
 4. Open **Annotations** when notes or section headings are detected. Correct their text using the source detail and review how they read in the outline.
 5. Verify the reading order and branch relationships, then select **Mark reviewed**. Export offline HTML, JSON, SVG, or plain text. Exported HTML contains its own visual graph, outline, search, and keyboard handling.
 
@@ -60,4 +60,4 @@ Set CHROME_PATH to use an installed Chromium-compatible browser. The browser tes
 - [Evaluation report](docs/evaluation.md)
 - [Accessibility test notes](docs/accessibility.md)
 - [Two-minute demo script](docs/demo.md)
-- [Workspace screenshot](docs/screenshots/workspace.png), [review screenshot](docs/screenshots/review.png), [dark outline screenshot](docs/screenshots/dark-outline.png), [annotated diagram screenshot](docs/screenshots/annotations.png), and [mobile outline screenshot](docs/screenshots/mobile-outline.png)
+- [Workspace screenshot](docs/screenshots/workspace.png), [review screenshot](docs/screenshots/review.png), [dark reconstruction screenshot](docs/screenshots/dark-reconstruction.png), [fullscreen screenshot](docs/screenshots/fullscreen.png), [annotated diagram screenshot](docs/screenshots/annotations.png), and [mobile outline screenshot](docs/screenshots/mobile-outline.png)

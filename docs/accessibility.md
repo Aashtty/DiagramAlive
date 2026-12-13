@@ -12,6 +12,8 @@
 | Automated accessibility | axe-core runs against the mobile outline in both themes and against the standalone HTML after loading it offline. |
 | Reduced motion | Browser workflows run with reduced motion enabled. Route highlights still appear and route updates have text equivalents. |
 | Notes and dense diagrams | Notes can be reviewed and edited via named controls. A browser test checks that the note survives export. A wide upload test checks keyboard search, automatic step magnification, and horizontal scrolling in the source viewer. |
+| Fullscreen and resizing | Both reconstruction themes include the graph and its controls. Browser checks cover fullscreen, keyboard dismissal in its fallback mode, and retained canvas focus when resizing or switching views. |
+| Uploaded routes | Browser tests trace an upload whose steps have no explicit Start or End. A second uploaded route stops at an unconfirmed arrow, then completes after correction. |
 | Mobile layout | A 390-pixel viewport shows the semantic outline without horizontal page overflow. |
 
 ## Screen-reader walkthrough

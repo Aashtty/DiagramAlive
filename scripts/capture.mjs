@@ -11,8 +11,22 @@ try {
   await desktop.screenshot({ path: 'docs/screenshots/workspace.png', fullPage: true })
   await desktop.getByRole('button', { name: '1 item to review' }).click()
   await desktop.screenshot({ path: 'docs/screenshots/review.png', fullPage: true })
-  await desktop.getByRole('button', { name: 'Outline', exact: true }).click()
   await desktop.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await desktop.locator('html[data-theme="dark"]').waitFor()
+  await desktop.getByRole('button', { name: 'Step details', exact: true }).click()
+  await desktop.screenshot({ path: 'docs/screenshots/dark-reconstruction.png', fullPage: true })
+  await desktop.getByRole('button', { name: 'Fullscreen reconstruction' }).click()
+  await desktop.getByRole('button', { name: 'Exit fullscreen' }).waitFor()
+  await desktop.waitForFunction(() => {
+    const stage = document.querySelector('.graph-stage')
+    const drawing = stage?.querySelector('svg.drawing')
+    if (!(drawing instanceof SVGSVGElement) || !stage) return false
+    const { width, height } = drawing.viewBox.baseVal
+    return Math.abs(width / height - stage.clientWidth / stage.clientHeight) < .02
+  })
+  await desktop.screenshot({ path: 'docs/screenshots/fullscreen.png' })
+  await desktop.getByRole('button', { name: 'Exit fullscreen' }).click()
+  await desktop.getByRole('button', { name: 'Outline', exact: true }).click()
   await desktop.screenshot({ path: 'docs/screenshots/dark-outline.png', fullPage: true })
   const annotated = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   await annotated.goto(base)

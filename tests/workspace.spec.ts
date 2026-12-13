@@ -227,3 +227,102 @@ test('focus and source zoom make a very wide flowchart navigable', async ({ page
   const scroll = page.getByLabel('Scrollable original image')
   await expect.poll(() => scroll.evaluate(element => element.scrollWidth>element.clientWidth)).toBe(true)
 })
+
+test('the reconstruction follows both themes and expands without losing its view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const panel = page.locator('.graph-panel')
+  const canvas = panel.locator('.graph-area')
+  const palette = () => canvas.evaluate(element => ({
+    canvas: getComputedStyle(element).backgroundColor,
+    node: getComputedStyle(element.querySelector('.svg-node > rect')!).fill,
+    wire: getComputedStyle(element.querySelector('.wire')!).stroke,
+  }))
+  const light = await palette()
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await expect.poll(async () => (await palette()).canvas).not.toBe(light.canvas)
+  const dark = await palette()
+  expect(dark.canvas).not.toBe(light.canvas)
+  expect(dark.node).not.toBe(light.node)
+  expect(dark.wire).not.toBe(light.wire)
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(page.getByLabel('Zoom level',{exact:true})).toHaveText('115%')
+  const inlineWidth = await canvas.evaluate(element => element.clientWidth)
+  const decision = canvas.locator('.svg-node.decision')
+  const inlineDecision = await decision.evaluate(element => element.getBoundingClientRect().width)
+  await page.getByRole('button', { name: 'Fullscreen reconstruction' }).click()
+  const exit = page.getByRole('button', { name: 'Exit fullscreen' })
+  await expect(exit).toBeVisible()
+  await expect.poll(() => canvas.evaluate(element => element.clientWidth)).toBeGreaterThan(inlineWidth)
+  await expect.poll(() => decision.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(inlineDecision * 1.25)
+  await expect(page.getByLabel('Zoom level',{exact:true})).toHaveText('115%')
+  await panel.getByRole('button', { name: 'Switch to light theme' }).click()
+  await expect.poll(palette).toEqual(light)
+  await exit.click()
+  await expect(page.getByRole('button', { name: 'Fullscreen reconstruction' })).toBeFocused()
+  await expect(page.getByLabel('Zoom level',{exact:true})).toHaveText('115%')
+})
+
+test('fullscreen fallback remains keyboard dismissible', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Element.prototype,'requestFullscreen',{ value: undefined }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Fullscreen reconstruction' }).click()
+  await expect(page.getByRole('dialog', { name: 'Reconstruction' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Fullscreen reconstruction' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Upload diagram' })).toBeVisible()
+})
+
+test('resizing and switching to the outline preserve the focused drawing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const drawing = page.getByRole('group', { name: 'Interactive flowchart' })
+  await page.getByRole('button', { name: 'Process, Escalate to on-call' }).click()
+  await page.getByRole('button', { name: 'Focus selected step' }).click()
+  const drawingCenter = () => drawing.evaluate((element: SVGSVGElement) => {
+    const {x,y,width,height} = element.viewBox.baseVal
+    return [x+width/2,y+height/2].map(value => Math.round(value*10)/10)
+  })
+  const before = await drawingCenter()
+  for (const [width,height] of [[1100,720],[1010,680],[768,900],[700,720],[390,844],[320,580],[1440,900]]) {
+    await page.setViewportSize({ width,height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect.poll(drawingCenter).toEqual(before)
+    const focused = drawing.getByRole('button',{ name: 'Process, Escalate to on-call' })
+    await expect.poll(() => focused.evaluate(element => {
+      const node = element.getBoundingClientRect()
+      const stage = element.closest('.graph-stage')!.getBoundingClientRect()
+      return node.top >= stage.top - 1 && node.bottom <= stage.bottom + 1
+        && node.left >= stage.left - 1 && node.right <= stage.right + 1
+    })).toBe(true)
+  }
+  await page.getByRole('button', { name: 'Outline', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Process outline' })).toBeVisible()
+  await page.getByRole('button', { name: 'Diagram', exact: true }).click()
+  await expect.poll(drawingCenter).toEqual(before)
+})
+
+for (const [fixture, expected, count] of [
+  ['route-without-terminals', 'Last connected step', 2],
+  ['route-review-gap', 'Stops at a connection needing review', 1],
+] as const) {
+  test(`traces the confirmed part of ${fixture}`, async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button',{ name: 'Upload diagram' }).click()
+    await page.getByLabel('Choose diagram file').setInputFiles(path.join(process.cwd(),'tests','fixtures',fixture+'.png'))
+    await page.getByRole('button',{ name: 'Analyze diagram' }).click()
+    await expect(page.getByRole('heading',{ name: fixture.replaceAll('-',' '), exact: true })).toBeVisible({timeout:30000})
+    const section = page.getByRole('region',{name:'Explore a route'})
+    await section.getByRole('button',{ name: 'Trace a path' }).click()
+    await expect(section).toContainText(expected)
+    await expect(page.locator('.graph-area .svg-edge.route')).toHaveCount(count)
+    if (count===1) {
+      await section.getByRole('button',{ name: 'Review next connection' }).click()
+      await expect(page.getByRole('heading',{ name: 'Where does this arrow lead?' })).toBeVisible()
+      await page.getByRole('button',{ name: 'Archive copy', exact: true }).click()
+      await section.getByRole('button',{ name: 'Trace a path' }).click()
+      await expect(section).toContainText('Archive copy · Last connected step')
+      await expect(page.locator('.graph-area .svg-edge.route')).toHaveCount(2)
+    }
+  })
+}

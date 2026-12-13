@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, CheckCircle2,
   ChevronDown, ChevronRight, CircleHelp, Code2, Diamond, FileImage, FileText, StickyNote, GitBranch, Image, Keyboard,
-  Layers3, List, LocateFixed, Maximize2, Moon, Network, Pencil, Play, Plus, Redo2, RotateCcw, ScanLine,
+  Layers3, List, LocateFixed, Maximize2, Minimize2, Moon, Network, Pencil, Play, Plus, Route as RouteIcon, Redo2, RotateCcw, ScanLine,
   Search, Sparkles, Sun, Undo2, Upload, X,
 } from 'lucide-react'
 import { Canvas, GraphDrawing } from './GraphView'
@@ -11,14 +11,18 @@ import type { Job } from './api'
 import { download, formats } from './export'
 import type { Format } from './export'
 import {
-  connected, incoming, nodeById, ordered, outgoing, pathToEnd, plural, reroute, reviews, routesToEnds, stats, symbolName, typeName,
+  connected, incoming, nodeById, ordered, outgoing, plural, reroute, reviews, stats, symbolName, typeName,
 } from './model'
+import { exploreRoutes, routeEnding } from './routes'
+import type { Route } from './routes'
+import { useExpandedPanel } from './viewport'
 import type { Annotation, BoundingBox, Edge, Graph, Node, NodeType, Sample } from './model'
 import sampleData from './samples.json'
 import { AnnotationEditor, BranchButton, EdgeEditor, EmptyInspector, Modal, NodeEditor, OriginalViewer, Outline, Shortcuts, TypeIcon } from './ui'
 
 const samples = sampleData as unknown as Sample[]
 const first = samples[0]
+const noEdges: Edge[] = []
 const certain = { score: 1, reason: 'Confirmed by a reviewer' }
 const edited = { kind: 'edited', evidence: 'Updated in the review workspace' } as const
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[-_]+/g,' ').trim() || 'Untitled diagram'
@@ -31,7 +35,7 @@ export default function App() {
   const [history, setHistory] = useState<History>({ past: [], graph: first.graph, future: [] })
   const { graph } = history
   const [sample, setSample] = useState<Sample | null>(first)
-  const [theme, setTheme] = useState(() => localStorage.getItem('diagramalive-theme') || 'light')
+  const [theme, setTheme] = useState(() => localStorage.getItem('diagramalive-theme') === 'dark' ? 'dark' : 'light')
   const [selected, setSelected] = useState<string | undefined>('urgent')
   const [chosenEdge, setChosenEdge] = useState<string>()
   const [selectedNote, setSelectedNote] = useState<string>()
@@ -45,7 +49,7 @@ export default function App() {
   const [announcement, setAnnouncement] = useState('')
   const [toast, setToast] = useState('')
   const [reviewId, setReviewId] = useState<string>()
-  const [route, setRoute] = useState<Edge[]>([])
+  const [playing, setPlaying] = useState<Route>()
   const [lit, setLit] = useState(0)
   const [file, setFile] = useState<File>()
   const [loadedFilename, setLoadedFilename] = useState('')
@@ -60,12 +64,21 @@ export default function App() {
   const searchInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const navTarget = useRef<HTMLDivElement>(null)
+  const { panel: reconstruction, toggle: fullscreenButton, expanded, flip: toggleFullscreen } = useExpandedPanel()
   const abort = useRef<AbortController>(null)
   const serialSave = useRef(Promise.resolve<unknown>(null))
   const info = useMemo(() => stats(graph), [graph])
   const queue = useMemo(() => reviews(graph), [graph])
   const list = useMemo(() => ordered(graph), [graph])
   const current = nodeById(graph, selected)
+  const availableRoutes = useMemo(() => exploreRoutes(graph,selected),[graph,selected])
+  const route = playing?.edges ?? noEdges
+  const routeLabel = (option: Route) => (nodeById(graph,option.from)?.text ?? 'First step') + ' → ' + (nodeById(graph,option.to)?.text ?? 'Last step')
+  const routeMessage = playing
+    ? routeLabel(playing) + ' · ' + routeEnding[playing.ending]
+    : availableRoutes.preferred ? 'Trace verified connections through the diagram.' : graph.nodes.length ? 'Review or add a connection to trace a path.' : 'Add steps and connections to trace a path.'
+  const themeLabel = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'
+  function toggleTheme() { setTheme(value => value === 'light' ? 'dark' : 'light') }
   const edge = graph.edges.find(item => item.id === chosenEdge)
   const notes = graph.annotations || []
   const annotation = notes.find(note => note.id === editorId)
@@ -80,7 +93,7 @@ export default function App() {
   const sourceName = sample ? sample.graph.source.split('/').at(-1) || sample.title : loadedFilename || graph.title
   const filename = sourceName.length > 43 ? sourceName.slice(0,39) + '…' : sourceName
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('diagramalive-theme', theme) }, [theme])
+  useLayoutEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('diagramalive-theme', theme) }, [theme])
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 4000)
@@ -106,7 +119,7 @@ export default function App() {
   useEffect(() => {
     if (!route.length || lit >= route.length) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setLit(route.length); return }
-    const timer = window.setTimeout(() => setLit(value => value + 1), 170)
+    const timer = window.setTimeout(() => setLit(value => value + 1), Math.min(190,3400/route.length))
     return () => clearTimeout(timer)
   }, [route, lit])
 
@@ -115,7 +128,7 @@ export default function App() {
     setHistory({ past: [], graph: next, future: [] })
     setSelected(next.nodes.find(node => node.type === 'decision')?.id || ordered(next)[0]?.id)
     setChosenEdge(undefined); setSelectedNote(undefined); setReviewId(undefined); setSample(fromSample); setView('diagram')
-    setInspector('step'); setQuery(''); setShowSearch(false); setRoute([]); setLit(0); setJobId(id)
+    setInspector('step'); setQuery(''); setShowSearch(false); setPlaying(undefined); setLit(0); setJobId(id)
     setSavedUrl(''); setOverlays(true); setLoadedFilename(name || '')
     if (fromSample) { setFile(undefined); setJob(undefined) }
     setModal(undefined)
@@ -123,9 +136,8 @@ export default function App() {
   }
   function change(next: Graph, message: string, reviewed = false) {
     setHistory(previous => ({ past: [...previous.past, previous.graph], graph: { ...next, reviewed }, future: [] }))
-    if (route.length) {
-      const nextRoute = pathToEnd(next)
-      setRoute(nextRoute)
+    if (next.edges !== graph.edges || next.nodes !== graph.nodes) {
+      setPlaying(undefined)
       setLit(0)
     }
     setAnnouncement(message)
@@ -138,7 +150,7 @@ export default function App() {
     setHistory(redo ? { past: [...history.past, graph], graph: next, future: history.future.slice(0, -1) }
       : { past: history.past.slice(0, -1), graph: next, future: [...history.future, graph] })
     setChosenEdge(undefined); setSelected(nodeById(next, selected)?.id || ordered(next)[0]?.id)
-    setRoute([]); setLit(0)
+    setPlaying(undefined); setLit(0)
     setAnnouncement(redo ? 'Change redone.' : 'Change undone.')
     setToast(redo ? 'Change redone.' : 'Change undone.')
   }
@@ -154,6 +166,7 @@ export default function App() {
       if (matches && !matches.has(id)) { setQuery(''); setShowSearch(false) }
       requestAnimationFrame(() => {
         if (view === 'outline') document.getElementById('outline-' + id)?.focus()
+        else if (expanded) reconstruction.current?.querySelector<SVGElement>('[data-step-id= + CSS.escape(id) + ]')?.focus({ preventScroll: true })
         else navTarget.current?.focus({ preventScroll: true })
       })
     }
@@ -164,16 +177,24 @@ export default function App() {
     setChosenEdge(id)
     setSelectedNote(undefined)
     setSelected(target.source || undefined)
-    if (queue.some(item => item.subject === id && item.kind === 'edge')) { setInspector('review'); setReviewId('edge-' + id) }
+    if (queue.some(item => item.subject === id && item.kind === 'edge')) { setInspector('review'); setReviewId('edge-' + id); if (!expanded) focusInspector() }
     else setInspector('step')
     setAnnouncement('Connection from ' + (nodeById(graph, target.source)?.text || 'unknown step') + ' to ' + (nodeById(graph, target.target)?.text || 'unknown step') + '.')
   }
+  function focusInspector() {
+    requestAnimationFrame(() => {
+      const title = document.getElementById('inspector-title')
+      const position = title?.getBoundingClientRect()
+      title?.focus({ preventScroll: Boolean(position && position.top >= 0 && position.bottom <= window.innerHeight) })
+    })
+  }
+
   function showReview(id?: string) {
     const item = queue.find(issue => issue.id === id) || queue[0]
     setInspector('review')
     setReviewId(item?.id)
     focusReview(item)
-    requestAnimationFrame(() => document.getElementById('inspector-title')?.focus({ preventScroll: window.innerWidth > 760 }))
+    focusInspector()
   }
   function focusReview(item: typeof review) {
     if (!item) return
@@ -185,7 +206,7 @@ export default function App() {
     setAnnouncement(item.title + ' ' + item.detail)
   }
   function follow(item: Edge, direction: 'in' | 'out') {
-    if (!connected(item)) { inspectEdge(item.id); requestAnimationFrame(() => document.getElementById('inspector-title')?.focus()); return }
+    if (!connected(item)) { inspectEdge(item.id); if (!expanded) focusInspector(); return }
     const id = direction === 'in' ? item.source : item.target
     if (id) select(id, true)
   }
@@ -282,20 +303,23 @@ export default function App() {
     change(next, kind === 'node' ? 'Step and its connections removed.' : 'Connection removed.')
     setSelected(ordered(next)[0]?.id); setChosenEdge(undefined); setModal(undefined)
   }
-  function trace(path = pathToEnd(graph)) {
-    if (!path.length) { open('routes'); return }
-    setView('diagram'); setRoute(path); setLit(0); setModal(undefined)
-    setAnnouncement('Tracing ' + (nodeById(graph,path[0].source)?.text || 'Start') + ' to ' + (nodeById(graph,path.at(-1)?.target)?.text || 'End') + ' through ' + plural(path.length, 'connection') + '.')
+  function trace(option = availableRoutes.preferred) {
+    if (!option) { open('routes'); return }
+    setView('diagram')
+    setQuery('')
+    setPlaying({ ...option, edges: [...option.edges] })
+    setLit(0)
+    setModal(undefined)
+    setAnnouncement('Tracing ' + routeLabel(option) + ' through ' + plural(option.edges.length,'connection') + '. ' + routeEnding[option.ending] + '.')
   }
-  const start = list.find(node => node.type === 'start') || list[0]
-  const routeOrigins = modal === 'routes' ? [start, current?.id !== start?.id ? current : undefined] : []
-  const routeOptions = routeOrigins.flatMap(origin => origin ? routesToEnds(graph, origin.id).map(path => ({
-    key: path.map(item => item.id).join('/'),
-    from: origin.text,
-    to: nodeById(graph,path.at(-1)?.target)?.text || 'End',
-    branches: path.flatMap(item => item.label?.text ? [item.label.text] : []),
-    path,
-  })) : [])
+
+  async function reviewRoute(id: string) {
+    close()
+    if (expanded) await toggleFullscreen()
+    const issue = 'edge-' + id
+    if (queue.some(item => item.id === issue)) showReview(issue)
+    else open('edge',id)
+  }
 
   function openNote(id: string) {
     const note = notes.find(item => item.id === id)
@@ -390,15 +414,16 @@ export default function App() {
         </nav>
         <div className="header-actions">
           <button className="icon-button help-top" title="Keyboard help" aria-label="Keyboard help" onClick={() => open('help')}><CircleHelp size={19}/></button>
-          <button className="icon-button" title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18}/> : <Sun size={19}/>}</button>
+          <button className="icon-button" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>{theme === 'light' ? <Moon size={18}/> : <Sun size={19}/>}</button>
           <button className="button primary upload-button" onClick={() => open('upload')}><Upload size={16}/> <span>Upload diagram</span></button>
         </div>
       </div>
     </header>
     <main id="workspace" className="workspace" tabIndex={-1}>
+      <section className="project-overview" aria-label="Diagram overview">
       <div className="breadcrumbs"><button onClick={() => open('samples')}>Workspace</button><ChevronRight size={13}/><span>{sample ? 'Sample project' : 'Uploaded diagram'}</span></div>
       <div className="workspace-title">
-        <div><div className="title-line"><h1>{graph.title}</h1>{sample && <span className="sample-pill">SAMPLE</span>}</div>
+        <div><div className="title-line"><h1>{graph.title}</h1>{sample && <span className="sample-pill">Sample</span>}</div>
           <p>{graph.description || 'Inspect, correct, and explore the flowchart from your original file.'}</p>
         </div>
         <div className="project-actions">
@@ -417,60 +442,72 @@ export default function App() {
         </div>
         <div className="analysis-state"><i/>{graph.reviewed ? 'Reviewed' : sample ? 'Sample analyzed' : 'Analysis complete'}</div>
       </div>
+      </section>
 
       <div className="work-grid">
-        <section className="panel source-panel" aria-labelledby="source-title">
-          <div className="panel-bar">
-            <h2 id="source-title"><Image size={17}/> Original source</h2>
-            <button className="icon-button small" aria-label="Enlarge original" title="Enlarge original" onClick={() => open('source')}><Maximize2 size={16}/></button>
-          </div>
-          <div className="source-area">
-            <div className="source-paper" style={{ '--source-ratio': graph.width / graph.height } as React.CSSProperties}>
-              <div className="paper-top"><span>INPUT IMAGE</span><ScanLine size={13}/></div>
-              <div className="source-art" style={{ aspectRatio: `${graph.width} / ${graph.height}` }}>
-                <img src={graph.source} alt={'Original image of ' + graph.title}/>
-                {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} candidates={candidates} selectedNote={selectedNote} onNote={openNote} overlay/>}
+        <div className="graph-slot">
+          <section ref={reconstruction} className="panel graph-panel" data-expanded={expanded}
+            aria-labelledby="graph-title" role={expanded === 'overlay' ? 'dialog' : undefined} aria-modal={expanded === 'overlay' || undefined}>
+            <div className="panel-bar graph-bar">
+              <h2 id="graph-title"><Network size={17}/> <span>Reconstruction</span></h2>
+              <div className="graph-tools">
+                <div className="view-switch" role="group" aria-label="Reconstruction view">
+                  <button className={view === 'diagram' ? 'pressed' : ''} aria-pressed={view === 'diagram'} onClick={() => setView('diagram')}><Network size={14}/> Diagram</button>
+                  <button className={view === 'outline' ? 'pressed' : ''} aria-pressed={view === 'outline'} onClick={() => setView('outline')}><List size={16}/> Outline</button>
+                </div>
+                {expanded && <button className="icon-button full-theme" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>{theme === 'light' ? <Moon size={18}/> : <Sun size={18}/>}</button>}
+                <button ref={fullscreenButton} className="icon-button fullscreen-toggle" aria-expanded={Boolean(expanded)}
+                  aria-label={expanded ? 'Exit fullscreen' : 'Fullscreen reconstruction'} title={expanded ? 'Exit fullscreen' : 'Fullscreen reconstruction'}
+                  onClick={() => void toggleFullscreen()}>{expanded ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button>
               </div>
             </div>
-          </div>
-          <div className="source-footer">
-            <div className="file-name" title={sourceName}><FileImage size={15}/><span>{filename}</span></div>
-            <button className="toggle-overlay" role="switch" aria-checked={overlays} onClick={() => setOverlays(!overlays)}><i/> Overlay</button>
-          </div>
-        </section>
-
-        <section className="panel graph-panel" aria-labelledby="graph-title">
-          <div className="panel-bar graph-bar">
-            <h2 id="graph-title"><Network size={17}/> Reconstruction</h2>
-            <div className="view-switch" aria-label="Reconstruction view">
-              <button className={view === 'diagram' ? 'pressed' : ''} aria-pressed={view === 'diagram'} onClick={() => setView('diagram')}><Network size={14}/> Diagram</button>
-              <button className={view === 'outline' ? 'pressed' : ''} aria-pressed={view === 'outline'} onClick={() => setView('outline')}><List size={16}/> Outline</button>
-            </div>
-          </div>
-          <div className="canvas-frame" id="reading-view" tabIndex={-1}>
-            {view === 'diagram' ? <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} route={route} lit={lit} matches={matches} candidates={candidates} selectedNote={selectedNote} onNote={openNote}/> :
-              <Outline graph={graph} selected={selected} select={select} matches={matches} inspectEdge={inspectEdge} onNote={openNote}/>}
-            <div className={'canvas-search ' + (view === 'outline' ? 'light-search' : '')}
-              onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowSearch(false) }}
-              onKeyDown={event => {
-                if (event.key === 'Escape' && event.target !== searchInput.current) { searchInput.current?.focus(); setShowSearch(false) }
-              }}>
-              <Search size={15}/>
-              <input ref={searchInput} type="search" aria-label="Find a step" placeholder="Find a step…" value={query}
-                onChange={event => { setQuery(event.target.value); setShowSearch(true) }} onFocus={() => setShowSearch(true)}
+            <div className="canvas-frame" id="reading-view" tabIndex={-1}>
+              <div className="diagram-layer" hidden={view !== 'diagram'}>
+                <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge}
+                  route={route} lit={lit} matches={matches} candidates={candidates} selectedNote={selectedNote} onNote={openNote} visible={view === 'diagram'}/>
+              </div>
+              {view === 'outline' && <Outline graph={graph} selected={selected} select={select} matches={matches} inspectEdge={inspectEdge} onNote={openNote}/>}
+              <div className={'canvas-search ' + (view === 'outline' ? 'light-search' : '')}
+                onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowSearch(false) }}
                 onKeyDown={event => {
-                  if (event.key === 'Escape') { setShowSearch(false); event.currentTarget.blur() }
-                  if (event.key === 'ArrowDown' && matches?.size) { event.preventDefault(); event.currentTarget.parentElement?.querySelector('button')?.focus() }
-                  if (event.key === 'Enter' && matches?.size) { select([...matches][0], true); setShowSearch(false) }
-                }}/>
-              <kbd>/</kbd>
-              {showSearch && matches && <div className="search-results">
-                <div role="status">{matches.size ? plural(matches.size, 'match', 'matches') : 'No matching steps'}</div>
-                {list.filter(node => matches.has(node.id)).slice(0, 12).map(node => <button key={node.id} onPointerDown={event => event.preventDefault()} onClick={() => { select(node.id,true); setShowSearch(false) }}><TypeIcon type={node.type}/>{node.text}<ChevronRight size={13}/></button>)}
-              </div>}
+                  if (event.key === 'Escape' && showSearch) {
+                    event.preventDefault(); searchInput.current?.focus(); setShowSearch(false)
+                  }
+                  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+                  const results = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('.search-results button')]
+                  if (!results.length) return
+                  const index = results.findIndex(button => button === event.target)
+                  const next = index + (event.key === 'ArrowDown' ? 1 : -1)
+                  if (index < 0 && event.key === 'ArrowUp') return
+                  event.preventDefault()
+                  if (next < 0) searchInput.current?.focus()
+                  else results[Math.min(next,results.length-1)]?.focus()
+                }}>
+                <Search size={16}/>
+                <input ref={searchInput} type="search" aria-label="Find a step" placeholder="Find a step…" value={query}
+                  aria-controls={showSearch && matches ? 'step-search-results' : undefined}
+                  onChange={event => { setQuery(event.target.value); setShowSearch(true) }} onFocus={() => setShowSearch(true)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && matches?.size) { select([...matches][0], true); setShowSearch(false) }
+                  }}/>
+                {query ? <button className="clear-search" aria-label="Clear search" title="Clear search" onClick={() => { setQuery(''); searchInput.current?.focus() }}><X size={14}/></button> : <kbd>/</kbd>}
+                {showSearch && matches && <div className="search-results" id="step-search-results">
+                  <div role="status">{matches.size ? plural(matches.size, 'match', 'matches') : 'No matching steps'}</div>
+                  {list.filter(node => matches.has(node.id)).slice(0, 12).map(node => <button key={node.id} onClick={() => { select(node.id,true); setShowSearch(false) }}><TypeIcon type={node.type}/><span>{node.text}</span><ChevronRight size={13}/></button>)}
+                </div>}
+              </div>
             </div>
-          </div>
-        </section>
+            {expanded && <div className="fullscreen-footer">
+              <span>{playing ? routeMessage : edge ? (connected(edge) ? 'Selected connection' : 'Connection needs review') : current?.text || graph.title}</span>
+              <div className="sr-only" role="status">{announcement}</div>
+              <button className="button" onClick={() => trace()}><Play size={15}/> Trace a path</button>
+              <button className="text-button" onClick={async () => {
+                await toggleFullscreen()
+                requestAnimationFrame(() => document.getElementById('inspector-title')?.focus())
+              }}>Open details <ChevronRight size={15}/></button>
+            </div>}
+          </section>
+        </div>
 
         <aside className="panel inspector-panel" aria-label="Step details and review">
           <div className="panel-bar inspector-bar">
@@ -547,21 +584,41 @@ export default function App() {
             <button className="text-button" disabled={graph.nodes.length < 1} onClick={() => open('edge')}><Plus size={15}/> Connection</button>
           </div>
         </aside>
+        <section className="panel source-panel" aria-labelledby="source-title">
+          <div className="panel-bar">
+            <h2 id="source-title"><Image size={17}/> Original source</h2>
+            <button className="icon-button small" aria-label="Enlarge original" title="Enlarge original" onClick={() => open('source')}><Maximize2 size={16}/></button>
+          </div>
+          <div className="source-area">
+            <div className="source-paper" style={{ '--source-ratio': graph.width / graph.height } as React.CSSProperties}>
+              <div className="source-art" style={{ aspectRatio: `${graph.width} / ${graph.height}` }}>
+                <img src={graph.source} alt={'Original image of ' + graph.title}/>
+                {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} candidates={candidates} route={route} lit={lit} selectedNote={selectedNote} onNote={openNote} overlay/>}
+              </div>
+            </div>
+          </div>
+          <div className="source-footer">
+            <div className="file-name" title={sourceName}><FileImage size={15}/><span>{filename}</span></div>
+            <button className="toggle-overlay" role="switch" aria-checked={overlays} onClick={() => setOverlays(!overlays)}><i/> Overlay</button>
+          </div>
+        </section>
+
       </div>
 
-      <div className="explore-strip">
-        <div className="explore-about"><div className="play-icon"><Play size={17}/></div><div><h2>Explore a route</h2><p>{route.length ? (nodeById(graph,route[0].source)?.text || 'Start') + ' → ' + (nodeById(graph,route.at(-1)?.target)?.text || 'End') : 'Follow the process from start to finish.'}</p></div></div>
+      <section className="explore-strip" aria-labelledby="explore-title" data-route-active={Boolean(playing)}>
+        <div className="explore-about"><div className="play-icon"><RouteIcon size={22}/></div><div><h2 id="explore-title">Explore a route</h2><p>{routeMessage}</p></div></div>
         <div className="explore-actions">
-          <button className="text-button" onClick={() => open('routes')}>View paths <ChevronRight size={15}/></button>
-          <button className="button trace-button" onClick={() => trace()}><Play size={14}/> Trace a path</button>
+          {playing?.reviewEdge && <button className="text-button" onClick={() => reviewRoute(playing.reviewEdge!)}>Review next connection <ChevronRight size={15}/></button>}
+          <button className="button route-options" onClick={() => open('routes')}>View paths <ChevronRight size={15}/></button>
+          <button className="button primary trace-button" onClick={() => trace(playing)}><Play size={15}/> {playing ? 'Replay trace' : 'Trace a path'}</button>
         </div>
-      </div>
+      </section>
       <footer className="workspace-footer">
         <button className="keyboard-help" onClick={() => open('help')}><Keyboard size={17}/> Keyboard shortcuts</button>
         <div className="keyboard-hints"><span><kbd><ArrowUp size={12}/></kbd> <kbd><ArrowDown size={12}/></kbd> Navigate steps</span><span><kbd>←</kbd> <kbd>→</kbd> Follow connections</span><span><kbd>/</kbd> Search</span></div>
       </footer>
     </main>
-    <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
+    {!expanded && <div className="sr-only" role="status" aria-live="polite">{announcement}</div>}
     {toast && <div className="toast"><span><Sparkles size={16}/></span>{toast}<button onClick={() => setToast('')} aria-label="Dismiss notification"><X size={16}/></button></div>}
     {modal === 'samples' && <Modal title="Sample library" close={close} wide>
       <p className="modal-intro">Open a fictional flowchart to explore a decision, trace a loop, or practice a correction.</p>
@@ -640,14 +697,23 @@ export default function App() {
       <label className="check-label"><input type="checkbox" checked={reviewAccepted} onChange={event => setReviewAccepted(event.target.checked)}/> I checked the reading order and branch relationships against the original.</label>
       <div className="modal-actions"><button className="button primary" disabled={!reviewAccepted} onClick={() => { change(graph,'Process marked reviewed.',true); setModal(undefined) }}><Check size={17}/> Mark reviewed</button></div>
     </Modal>}
-    {modal === 'routes' && <Modal title="Paths to an end step" close={close}>
-      <p className="modal-intro">Choose a route from the start or the selected step. Paths use confirmed connections.</p>
-      <div className="format-list">
-        {routeOptions.map(option => <button key={option.key} onClick={() => trace(option.path)}><span className="format-icon"><Play size={17}/></span><span><strong>{option.from} → {option.to}</strong><small>{plural(option.path.length,'connection')}{option.branches.length ? ' · ' + option.branches.join(' → ') : ''}</small></span><ChevronRight size={17}/></button>)}
-
+    {modal === 'routes' && <Modal title="Explore routes" close={close}>
+      <p className="modal-intro">Routes follow confirmed connections. A trace stops at an end step, a gap, or a point where the path repeats.</p>
+      <div className="format-list route-list">
+        {availableRoutes.options.map(([id,option]) => {
+          const labels = option.edges.flatMap(edge => edge.label?.text ? [edge.label.text] : [])
+          return <button key={id} onClick={() => trace(option)}><span className="format-icon"><RouteIcon size={18}/></span><span>
+            <strong>{routeLabel(option)}</strong><small>{routeEnding[option.ending]} · {plural(option.edges.length,'connection')}{labels.length ? ' · ' + labels.join(' → ') : ''}</small>
+          </span><ChevronRight size={17}/></button>
+        })}
       </div>
-      {!routeOptions.length && <p className="privacy-note">There is no confirmed route to an end step from the current selection or start.</p>}
-      {route.length > 0 && <div className="modal-actions"><button className="text-button" onClick={() => { setRoute([]); setLit(0); close(); setAnnouncement('Route highlight cleared.') }}>Clear route highlight</button></div>}
+      {!availableRoutes.options.length && <div className="route-empty"><RouteIcon size={24}/><strong>No confirmed paths yet</strong><p>Confirm the direction and destination of a connection to start tracing a route.</p></div>}
+      <div className="modal-actions">
+        {playing && <button className="text-button" onClick={() => { setPlaying(undefined); setLit(0); close(); setAnnouncement('Route highlight cleared.') }}>Clear route highlight</button>}
+        {!availableRoutes.options.length && (availableRoutes.reviewEdge
+          ? <button className="button primary" onClick={() => void reviewRoute(availableRoutes.reviewEdge!)}>Review connections <ArrowRight size={15}/></button>
+          : graph.nodes.length > 1 && <button className="button primary" onClick={() => open('edge')}><Plus size={15}/> Add connection</button>)}
+      </div>
     </Modal>}
     {modal === 'save' && <Modal title="Save guest project" close={close}>
       <p className="modal-intro">Save the original and corrected graph for 30 days. Anyone with the private project link can open and edit it.</p>
