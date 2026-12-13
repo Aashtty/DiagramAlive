@@ -1,0 +1,365 @@
+{
+  "title": "Publishing checklist",
+  "description": "Repair a missed arrowhead before sharing a handout.",
+  "width": 470,
+  "height": 496,
+  "source": "/samples/publishing-check.png",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "text": "Start",
+      "box": {
+        "x": 187.5,
+        "y": 22.0,
+        "width": 95,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "draft",
+      "type": "process",
+      "text": "Review handout",
+      "box": {
+        "x": 155.0,
+        "y": 105.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "ready",
+      "type": "decision",
+      "text": "Ready to share?",
+      "box": {
+        "x": 130.0,
+        "y": 180.0,
+        "width": 210,
+        "height": 80
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "escalate",
+      "type": "process",
+      "text": "Share handout",
+      "box": {
+        "x": 35.0,
+        "y": 315.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "queue",
+      "type": "process",
+      "text": "Revise draft",
+      "box": {
+        "x": 275.0,
+        "y": 315.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "text": "Finish",
+      "box": {
+        "x": 67.5,
+        "y": 409.0,
+        "width": 95,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "a",
+      "source": "start",
+      "target": "draft",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          62
+        ],
+        [
+          235,
+          105
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "b",
+      "source": "draft",
+      "target": "ready",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          145
+        ],
+        [
+          235,
+          180
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "c",
+      "source": "ready",
+      "target": "escalate",
+      "direction": "forward",
+      "geometry": [
+        [
+          130,
+          220
+        ],
+        [
+          115,
+          220
+        ],
+        [
+          115,
+          315
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "Yes",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 99,
+          "y": 270,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "d",
+      "source": "ready",
+      "target": "queue",
+      "direction": "forward",
+      "geometry": [
+        [
+          340,
+          220
+        ],
+        [
+          355,
+          220
+        ],
+        [
+          355,
+          315
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "No",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 339,
+          "y": 270,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e",
+      "source": "escalate",
+      "target": "end",
+      "direction": "forward",
+      "geometry": [
+        [
+          115,
+          355
+        ],
+        [
+          115,
+          409
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "f",
+      "source": "queue",
+      "target": "draft",
+      "direction": "forward",
+      "geometry": [
+        [
+          435,
+          335
+        ],
+        [
+          449,
+          335
+        ],
+        [
+          449,
+          125
+        ],
+        [
+          315,
+          125
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    }
+  ],
+  "observations": [],
+  "notices": [],
+  "confirmed": [],
+  "reviewed": false
+}

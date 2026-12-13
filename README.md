@@ -1,0 +1,62 @@
+# DiagramAlive
+
+Turn a diagram you can only see into a process you can actually explore.
+
+DiagramAlive reconstructs printed and digital flowcharts from PNG, JPG, and single-page PDF files. It pairs the original with an interactive blueprint and a searchable HTML outline. Review extracted labels, step types, and connections before exporting.
+
+## Start locally
+
+Use Node.js 20.19+ or 22.12+, Python 3.10–3.15, and Tesseract with its English language data. Tesseract must be on your PATH. On macOS, install it with **brew install tesseract**. On Debian or Ubuntu, install **tesseract-ocr** and **tesseract-ocr-eng**.
+
+~~~sh
+npm ci
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+npm run dev
+~~~
+
+Open http://127.0.0.1:5173. The development command starts Vite and the Python service. Use DIAGRAMALIVE_PYTHON to select another Python executable.
+
+To serve the compiled frontend from the Python service:
+
+~~~sh
+npm run build
+.venv/bin/python -m backend.server
+~~~
+
+Open http://127.0.0.1:8000. The service uses loopback by default. Its settings include DIAGRAMALIVE_HOST, DIAGRAMALIVE_PORT, and DIAGRAMALIVE_DATA.
+
+## Use the workspace
+
+1. Open an example from **Samples** or select **Upload diagram**. The timeline shows OCR, shape detection, arrow tracing, and graph validation.
+2. Open **Items to review** to inspect proposed connections against the highlighted source. You can confirm, change, or acknowledge issues. You can also edit steps and connections directly, position an overlay on the image, and undo or redo.
+3. Use **Diagram** or **Outline** to find steps, follow predecessors and successors, and choose branches. **View paths** lists routes through confirmed connections. **Trace a path** animates one route and stops at the end. The outline describes return connections.
+4. Verify the reading order and branch relationships, then select **Mark reviewed**. Export offline HTML, JSON, SVG, or plain text. Exported HTML contains its own visual graph, outline, search, and keyboard handling.
+
+Use Tab to reach controls and Enter or Space to act. Up and Down navigate the reading order. Left and Right follow an incoming or outgoing connection. Press **/** to search. At a decision, Tab to a branch choice or use its link in the outline.
+
+## Recognition and storage
+
+- The Python service validates the file signature, page count, and dimensions. Images can be up to 15 MB, 8,000 pixels per side, and 24 megapixels. It stores the original bytes and creates an uncropped preview with rotation correction.
+- Tesseract extracts word boxes. OpenCV identifies contours, builds a connector skeleton, and tests arrowhead evidence. The graph retains text observations, detected geometry, inferred relationships, confidence, and human edits. There is no paid API dependency.
+- Temporary guest projects expire after 24 hours. **Save project** extends access for 30 days via a private project link. The service stores original files, registered previews, detected graphs, corrected graphs, and exported artifacts separately. Anyone with a project link can open or edit it.
+- Use the registered preview to inspect overlays and **Download the original file** in the source viewer to access the original bytes. If recognition cannot build a graph, the upload dialog offers a manual start and the workspace provides editing tools.
+- Recognition targets conventional printed and digital flowcharts with English OCR. Handwriting, swimlanes, UML, circuits, and other chart families are outside this release. Crossings, faint arrows, sharp rotation, and distorted photos can need correction.
+
+## Verification and deliverables
+
+~~~sh
+.venv/bin/python -m unittest discover -s backend -p 'test_*.py'
+npx playwright install chromium
+npm test
+.venv/bin/python -m backend.evaluate
+~~~
+
+Set CHROME_PATH to use an installed Chromium-compatible browser. The browser tests start both services automatically or use a running app specified by DIAGRAMALIVE_URL.
+
+- [Six sample diagrams and their ground-truth graphs](public/samples)
+- [60 labeled evaluation diagrams](evaluation/corpus.zip) and [machine-readable results](evaluation/results.json)
+- [Evaluation report](docs/evaluation.md)
+- [Accessibility test notes](docs/accessibility.md)
+- [Two-minute demo script](docs/demo.md)
+- [Workspace screenshot](docs/screenshots/workspace.png), [review screenshot](docs/screenshots/review.png), [dark outline screenshot](docs/screenshots/dark-outline.png), and [mobile outline screenshot](docs/screenshots/mobile-outline.png)

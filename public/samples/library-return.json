@@ -1,0 +1,331 @@
+{
+  "title": "Library book return",
+  "description": "A simple return with a choice between two outcomes.",
+  "width": 470,
+  "height": 496,
+  "source": "/samples/library-return.png",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "text": "Start",
+      "box": {
+        "x": 185.0,
+        "y": 30.0,
+        "width": 100,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "scan",
+      "type": "process",
+      "text": "Scan returned book",
+      "box": {
+        "x": 142.5,
+        "y": 108.0,
+        "width": 185,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "late",
+      "type": "decision",
+      "text": "Is it overdue?",
+      "box": {
+        "x": 140.0,
+        "y": 180.0,
+        "width": 190,
+        "height": 80
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "fee",
+      "type": "process",
+      "text": "Record late fee",
+      "box": {
+        "x": 35.0,
+        "y": 317.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "clear",
+      "type": "end",
+      "text": "Clear loan",
+      "box": {
+        "x": 285.0,
+        "y": 317.0,
+        "width": 140,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "text": "Notify borrower",
+      "box": {
+        "x": 42.5,
+        "y": 412.0,
+        "width": 145,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "a",
+      "source": "start",
+      "target": "scan",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          70
+        ],
+        [
+          235,
+          108
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "b",
+      "source": "scan",
+      "target": "late",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          148
+        ],
+        [
+          235,
+          180
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "c",
+      "source": "late",
+      "target": "fee",
+      "direction": "forward",
+      "geometry": [
+        [
+          140,
+          220
+        ],
+        [
+          115,
+          220
+        ],
+        [
+          115,
+          317
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "Yes",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 99,
+          "y": 273,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "d",
+      "source": "late",
+      "target": "clear",
+      "direction": "forward",
+      "geometry": [
+        [
+          330,
+          220
+        ],
+        [
+          355,
+          220
+        ],
+        [
+          355,
+          317
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "No",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 339,
+          "y": 273,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e",
+      "source": "fee",
+      "target": "end",
+      "direction": "forward",
+      "geometry": [
+        [
+          115,
+          357
+        ],
+        [
+          115,
+          412
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    }
+  ],
+  "observations": [],
+  "notices": [],
+  "confirmed": [],
+  "reviewed": false
+}

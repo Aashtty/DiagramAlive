@@ -1,0 +1,423 @@
+{
+  "title": "Support ticket triage",
+  "description": "Follow a support ticket from intake to resolution.",
+  "width": 470,
+  "height": 496,
+  "source": "/samples/support-ticket-triage.png",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "text": "Start",
+      "box": {
+        "x": 185.0,
+        "y": 25.0,
+        "width": 100,
+        "height": 34
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "receive",
+      "type": "process",
+      "text": "Receive support ticket",
+      "box": {
+        "x": 141.0,
+        "y": 96.0,
+        "width": 188,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "urgent",
+      "type": "decision",
+      "text": "Is it urgent?",
+      "box": {
+        "x": 127.0,
+        "y": 159.0,
+        "width": 216,
+        "height": 84
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "escalate",
+      "type": "process",
+      "text": "Escalate to on-call",
+      "box": {
+        "x": 28.5,
+        "y": 288.0,
+        "width": 169,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "queue",
+      "type": "process",
+      "text": "Add to standard queue",
+      "box": {
+        "x": 267.0,
+        "y": 288.0,
+        "width": 180,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "resolve",
+      "type": "process",
+      "text": "Resolve ticket",
+      "box": {
+        "x": 158.5,
+        "y": 373.0,
+        "width": 153,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "close",
+      "type": "end",
+      "text": "Close ticket",
+      "box": {
+        "x": 177.5,
+        "y": 445.0,
+        "width": 115,
+        "height": 34
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start",
+      "target": "receive",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          59
+        ],
+        [
+          235,
+          96
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "e2",
+      "source": "receive",
+      "target": "urgent",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          136
+        ],
+        [
+          235,
+          159
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "e3",
+      "source": "urgent",
+      "target": "escalate",
+      "direction": "forward",
+      "geometry": [
+        [
+          127,
+          201
+        ],
+        [
+          113,
+          201
+        ],
+        [
+          113,
+          288
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "Yes",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 97,
+          "y": 245,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e4",
+      "source": "urgent",
+      "target": "queue",
+      "direction": "forward",
+      "geometry": [
+        [
+          343,
+          201
+        ],
+        [
+          357,
+          201
+        ],
+        [
+          357,
+          288
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "No",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 341,
+          "y": 245,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e5",
+      "source": "escalate",
+      "target": "resolve",
+      "direction": "forward",
+      "geometry": [
+        [
+          113,
+          328
+        ],
+        [
+          113,
+          352
+        ],
+        [
+          235,
+          352
+        ],
+        [
+          235,
+          373
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "e6",
+      "source": "queue",
+      "target": "resolve",
+      "direction": "forward",
+      "geometry": [
+        [
+          357,
+          328
+        ],
+        [
+          357,
+          352
+        ],
+        [
+          235,
+          352
+        ],
+        [
+          235,
+          373
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "e7",
+      "source": "resolve",
+      "target": "close",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          413
+        ],
+        [
+          235,
+          445
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    }
+  ],
+  "observations": [],
+  "notices": [],
+  "confirmed": [],
+  "reviewed": false
+}

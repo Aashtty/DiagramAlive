@@ -1,0 +1,357 @@
+{
+  "title": "Payment and retry",
+  "description": "Explore a retry loop without repeating steps forever.",
+  "width": 470,
+  "height": 496,
+  "source": "/samples/payment-retry.png",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "text": "Start",
+      "box": {
+        "x": 187.5,
+        "y": 30.0,
+        "width": 95,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "pay",
+      "type": "process",
+      "text": "Check payment",
+      "box": {
+        "x": 155.0,
+        "y": 115.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "ok",
+      "type": "decision",
+      "text": "Payment accepted?",
+      "box": {
+        "x": 117.5,
+        "y": 194.0,
+        "width": 235,
+        "height": 84
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "retry",
+      "type": "process",
+      "text": "Retry payment",
+      "box": {
+        "x": 40.0,
+        "y": 329.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "receipt",
+      "type": "process",
+      "text": "Send receipt",
+      "box": {
+        "x": 270.0,
+        "y": 329.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "text": "Complete",
+      "box": {
+        "x": 297.5,
+        "y": 421.0,
+        "width": 105,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "a",
+      "source": "start",
+      "target": "pay",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          70
+        ],
+        [
+          235,
+          115
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "b",
+      "source": "pay",
+      "target": "ok",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          155
+        ],
+        [
+          235,
+          194
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "c",
+      "source": "ok",
+      "target": "retry",
+      "direction": "forward",
+      "geometry": [
+        [
+          117.5,
+          236
+        ],
+        [
+          120,
+          329
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "No",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 104,
+          "y": 281,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "d",
+      "source": "ok",
+      "target": "receipt",
+      "direction": "forward",
+      "geometry": [
+        [
+          352.5,
+          236
+        ],
+        [
+          350,
+          329
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "Yes",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 334,
+          "y": 281,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e",
+      "source": "retry",
+      "target": "pay",
+      "direction": "forward",
+      "geometry": [
+        [
+          40,
+          349
+        ],
+        [
+          26,
+          349
+        ],
+        [
+          26,
+          135
+        ],
+        [
+          155,
+          135
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "f",
+      "source": "receipt",
+      "target": "end",
+      "direction": "forward",
+      "geometry": [
+        [
+          350,
+          369
+        ],
+        [
+          350,
+          421
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    }
+  ],
+  "observations": [],
+  "notices": [],
+  "confirmed": [],
+  "reviewed": false
+}

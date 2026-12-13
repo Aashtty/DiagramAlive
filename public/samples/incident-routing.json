@@ -1,0 +1,381 @@
+{
+  "title": "Incident routing",
+  "description": "Find a step amid crossing lines and parallel outcomes.",
+  "width": 470,
+  "height": 496,
+  "source": "/samples/incident-routing.png",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "text": "Start",
+      "box": {
+        "x": 187.5,
+        "y": 15.0,
+        "width": 95,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "incident",
+      "type": "process",
+      "text": "Log incident",
+      "box": {
+        "x": 155.0,
+        "y": 88.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "kind",
+      "type": "decision",
+      "text": "Service outage?",
+      "box": {
+        "x": 128.5,
+        "y": 157.5,
+        "width": 213,
+        "height": 81
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "tech",
+      "type": "process",
+      "text": "Notify engineer",
+      "box": {
+        "x": 37.0,
+        "y": 282.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "ops",
+      "type": "process",
+      "text": "Notify operations",
+      "box": {
+        "x": 273.0,
+        "y": 282.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "watch",
+      "type": "end",
+      "text": "Start monitoring",
+      "box": {
+        "x": 37.0,
+        "y": 419.0,
+        "width": 160,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    },
+    {
+      "id": "page",
+      "type": "end",
+      "text": "Page service owner",
+      "box": {
+        "x": 268.0,
+        "y": 419.0,
+        "width": 170,
+        "height": 40
+      },
+      "ocrConfidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "a",
+      "source": "start",
+      "target": "incident",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          55
+        ],
+        [
+          235,
+          88
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "b",
+      "source": "incident",
+      "target": "kind",
+      "direction": "forward",
+      "geometry": [
+        [
+          235,
+          128
+        ],
+        [
+          235,
+          158
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "c",
+      "source": "kind",
+      "target": "tech",
+      "direction": "forward",
+      "geometry": [
+        [
+          129,
+          198
+        ],
+        [
+          117,
+          198
+        ],
+        [
+          117,
+          282
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "Yes",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 101,
+          "y": 242,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "d",
+      "source": "kind",
+      "target": "ops",
+      "direction": "forward",
+      "geometry": [
+        [
+          341,
+          198
+        ],
+        [
+          353,
+          198
+        ],
+        [
+          353,
+          282
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "label": {
+        "text": "No",
+        "confidence": {
+          "score": 1,
+          "reason": "Authored sample"
+        },
+        "provenance": {
+          "kind": "authored",
+          "evidence": "Known sample graph"
+        },
+        "box": {
+          "x": 337,
+          "y": 242,
+          "width": 32,
+          "height": 16
+        }
+      },
+      "uncertain": false
+    },
+    {
+      "id": "e",
+      "source": "tech",
+      "target": "page",
+      "direction": "forward",
+      "geometry": [
+        [
+          117,
+          322
+        ],
+        [
+          353,
+          419
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    },
+    {
+      "id": "f",
+      "source": "ops",
+      "target": "watch",
+      "direction": "forward",
+      "geometry": [
+        [
+          353,
+          322
+        ],
+        [
+          117,
+          419
+        ]
+      ],
+      "confidence": {
+        "score": 1,
+        "reason": "Authored sample"
+      },
+      "provenance": {
+        "kind": "authored",
+        "evidence": "Known sample graph"
+      },
+      "history": [],
+      "uncertain": false
+    }
+  ],
+  "observations": [],
+  "notices": [],
+  "confirmed": [],
+  "reviewed": false
+}

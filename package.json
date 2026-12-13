@@ -1,0 +1,31 @@
+{
+  "name": "diagramalive",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite",
+    "dev:api": "node scripts/python.mjs -m backend.server",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "playwright test",
+    "test:api": "node scripts/python.mjs -m unittest discover -s backend -p test_*.py",
+    "evaluate": "node scripts/python.mjs -m backend.evaluate"
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "5.3.0",
+    "@fontsource/manrope": "5.3.0",
+    "lucide-react": "0.468.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
