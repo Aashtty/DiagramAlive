@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageFont
 
+from .complex_cases import CASES
 from .recognition import analyze, center, xywh
 from .sample_data import HEIGHT, WIDTH, edge, node, other_samples, render, triage
 
@@ -116,9 +117,7 @@ def make_case(index):
 
 def nodes_match(truth,graph,image):
     w,h=image.size
-    scale=min(2.4,1450/max(w,h))
-    if max(w,h)<970:
-        scale=min(2.4,1150/max(w,h))
+    scale=graph["preparation"]["scale"]
     angle=math.radians(truth["rotation"]+graph["preparation"]["rotationDegrees"])
     cosine,sine=math.cos(angle),math.sin(angle)
     pairs=[]
@@ -211,6 +210,43 @@ def metrics(rows):
                 medianRecognitionSeconds=round(float(np.median([row["metrics"]["seconds"] for row in rows])),3))
 
 
+def complex_results():
+    results=[]
+    for name,make in CASES.items():
+        case=make()
+        start=time.perf_counter()
+        graph=analyze(case.image,name,"")
+        seconds=time.perf_counter()-start
+        predicted=graph["nodes"]
+        sx=graph["width"]/case.image.width
+        sy=graph["height"]/case.image.height
+        pairs=[]
+        for label,(x,y) in case.steps.items():
+            for node in predicted:
+                px,py=center(xywh(node["box"]))
+                error=math.hypot(x-px/sx,y-py/sy)
+                if error<34:
+                    pairs.append((error,label,node["id"]))
+        mapping={}
+        occupied=set()
+        nodes_by_id={node["id"]:node for node in predicted}
+        for _, label, id in sorted(pairs):
+            if label not in mapping and id not in occupied:
+                mapping[label]=id
+                occupied.add(id)
+        confirmed={(edge["source"],edge["target"]) for edge in graph["edges"] if edge["direction"]=="forward"}
+        correct_edges=sum((mapping.get(source),mapping.get(target)) in confirmed for source,target in case.edges)
+        detected_notes=" ".join(note["text"] for note in graph.get("annotations",[]))
+        labels={edge.get("label",{}).get("text") for edge in graph["edges"]}
+        results.append(dict(case=name,size=list(case.image.size),stepsExpected=len(case.steps),stepsPredicted=len(predicted),
+                            stepsMatched=len(mapping),labelsMatched=sum(normalized(label)==normalized(nodes_by_id[id]["text"]) for label,id in mapping.items()),
+                            connectionsExpected=len(case.edges),connectionsConfirmed=len(confirmed),connectionsMatched=correct_edges,
+                            annotationsExpected=len(case.notes),annotationsMatched=sum(text in detected_notes for text in case.notes),
+                            branchPhrasesExpected=len(case.phrases),branchPhrasesMatched=sum(text in labels for text in case.phrases),
+                            recognitionSeconds=round(seconds,3)))
+    return results
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",type=Path,default=Path("evaluation"))
@@ -243,7 +279,7 @@ def main():
         groups[row["split"]].append(row)
         groups[row["split"]+"/"+row["difficulty"]].append(row)
     aggregated={name:metrics(group) for name,group in sorted(groups.items())}
-    report={"metrics":aggregated,"byDiagram":rows}
+    report={"metrics":aggregated,"byDiagram":rows,"complexCases":complex_results()}
     (args.output/"results.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({name:values for name,values in aggregated.items() if "/" not in name},indent=2))
 

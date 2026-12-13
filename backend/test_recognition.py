@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
+from backend.complex_cases import CASES
 from backend.recognition import InputError, analyze, attach_words, decode, find_shapes, prepare, read_words
 from backend.sample_data import OUT
 
@@ -21,7 +22,7 @@ class DecodeTests(unittest.TestCase):
             decode(b"", "diagram.png")
         payload = io.BytesIO()
         Image.new("RGB", (10, 10)).save(payload, format="PNG")
-        with self.assertRaisesRegex(InputError, "80 pixels"):
+        with self.assertRaisesRegex(InputError, "48 pixels"):
             decode(payload.getvalue(), "tiny.png")
 
     def test_pdf_is_rendered_and_extra_pages_are_rejected(self):
@@ -92,6 +93,57 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual([node["text"] for node in graph["nodes"]], ["Start","Inspect equipment","Record inspection","End"])
         self.assertEqual({(edge["source"],edge["target"],edge["direction"]) for edge in graph["edges"]},
                          {("n1","n2","forward"),("n2","n3","forward"),("n3","n4","forward")})
+
+
+class ComplexRecognitionTests(unittest.TestCase):
+    def test_very_wide_and_tall_charts_keep_small_steps(self):
+        for name in ("wide", "tall"):
+            with self.subTest(case=name):
+                case=CASES[name]()
+                graph=analyze(case.image,name,"")
+                self.assertEqual(set(node["text"] for node in graph["nodes"]),set(case.steps))
+                by_id={node["id"]:node["text"] for node in graph["nodes"]}
+                links={(by_id[edge["source"]],by_id[edge["target"]]) for edge in graph["edges"] if edge["direction"]=="forward"}
+                self.assertEqual(links,case.edges)
+
+    def test_dashed_branch_and_shared_trunk_keep_all_destinations(self):
+        for name in ("annotations","shared-trunk","small"):
+            with self.subTest(case=name):
+                case=CASES[name]()
+                graph=analyze(case.image,name,"")
+                by_id={node["id"]:node["text"] for node in graph["nodes"]}
+                links={(by_id[edge["source"]],by_id[edge["target"]]) for edge in graph["edges"] if edge["direction"]=="forward"}
+                self.assertEqual(links,case.edges)
+                self.assertEqual({edge["label"]["text"] for edge in graph["edges"] if edge.get("label")},set(case.phrases))
+                for text in case.notes:
+                    self.assertTrue(any(text in entry["text"] for entry in graph["annotations"]))
+
+    def test_swimlane_headings_do_not_replace_steps(self):
+        case=CASES["swimlanes"]()
+        graph=analyze(case.image,"Lanes","")
+        self.assertEqual({node["text"] for node in graph["nodes"]},set(case.steps))
+        self.assertEqual({note["text"] for note in graph["annotations"] if note["kind"]=="lane"},set(case.notes))
+        by_id={node["id"]:node["text"] for node in graph["nodes"]}
+        self.assertEqual({(by_id[edge["source"]],by_id[edge["target"]]) for edge in graph["edges"] if edge["direction"]=="forward"},case.edges)
+
+    def test_common_symbols_preserve_semantics_and_geometry(self):
+        graph=analyze(CASES["symbols"]().image,"Symbols","")
+        symbols={node["text"]:node["symbol"] for node in graph["nodes"] if node.get("outline")}
+        self.assertEqual(symbols,{"Input values":"data","Create document":"document","Store record":"storage"})
+
+    def test_embedded_pdf_text_is_registered_alongside_ocr(self):
+        with pymupdf.open() as pdf:
+            page=pdf.new_page(width=590,height=420)
+            page.draw_rect((35,75,235,155),color=(0.17,0.24,0.30),width=2)
+            page.insert_text((60,117),"Archive SC-094",fontsize=17)
+            page.draw_rect((320,75,550,155),color=(0.17,0.24,0.30),width=2)
+            page.insert_text((349,117),"Start review",fontsize=16)
+            page.insert_text((42,260),"Note: retain binder alpha",fontsize=15)
+            image=decode(pdf.tobytes(),"source.pdf")
+        graph=analyze(image,"PDF","")
+        self.assertIn("Archive SC-094",{node["text"] for node in graph["nodes"]})
+        self.assertTrue(any(word["text"]=="SC-094" and word["provenance"]["kind"]=="observed" for word in graph["observations"]))
+        self.assertTrue(any("retain binder alpha" in entry["text"] for entry in graph["annotations"]))
 
 
 if __name__ == "__main__":

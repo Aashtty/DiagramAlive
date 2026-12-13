@@ -2,7 +2,7 @@
 
 Turn a diagram you can only see into a process you can actually explore.
 
-DiagramAlive reconstructs printed and digital flowcharts from PNG, JPG, and single-page PDF files. It pairs the original with an interactive blueprint and a searchable HTML outline. Review extracted labels, step types, and connections before exporting.
+DiagramAlive reconstructs printed and digital flowcharts from PNG, JPG, WebP, and single-page PDF files. It pairs the original with an interactive blueprint and a searchable HTML outline. Review extracted labels, step types, and connections before exporting.
 
 ## Start locally
 
@@ -30,18 +30,19 @@ Open http://127.0.0.1:8000. The service uses loopback by default. Its settings i
 
 1. Open an example from **Samples** or select **Upload diagram**. The timeline shows OCR, shape detection, arrow tracing, and graph validation.
 2. Open **Items to review** to inspect proposed connections against the highlighted source. You can confirm, change, or acknowledge issues. You can also edit steps and connections directly, position an overlay on the image, and undo or redo.
-3. Use **Diagram** or **Outline** to find steps, follow predecessors and successors, and choose branches. **View paths** lists routes through confirmed connections. **Trace a path** animates one route and stops at the end. The outline describes return connections.
-4. Verify the reading order and branch relationships, then select **Mark reviewed**. Export offline HTML, JSON, SVG, or plain text. Exported HTML contains its own visual graph, outline, search, and keyboard handling.
+3. Use **Diagram** or **Outline** to find steps, follow predecessors and successors, and choose branches. **View paths** lists routes through confirmed connections. **Trace a path** animates one route and stops at the end. The outline describes return connections. Use **Focus selected step** for dense charts and **Enlarge original** to zoom and scroll through the source.
+4. Open **Annotations** when notes or section headings are detected. Correct their text using the source detail and review how they read in the outline.
+5. Verify the reading order and branch relationships, then select **Mark reviewed**. Export offline HTML, JSON, SVG, or plain text. Exported HTML contains its own visual graph, outline, search, and keyboard handling.
 
 Use Tab to reach controls and Enter or Space to act. Up and Down navigate the reading order. Left and Right follow an incoming or outgoing connection. Press **/** to search. At a decision, Tab to a branch choice or use its link in the outline.
 
 ## Recognition and storage
 
-- The Python service validates the file signature, page count, and dimensions. Images can be up to 15 MB, 8,000 pixels per side, and 24 megapixels. It stores the original bytes and creates an uncropped preview with rotation correction.
-- Tesseract extracts word boxes. OpenCV identifies contours, builds a connector skeleton, and tests arrowhead evidence. The graph retains text observations, detected geometry, inferred relationships, confidence, and human edits. There is no paid API dependency.
+- The Python service validates the file signature, page count, and dimensions. Uploads can be up to 30 MB. Raster images can be up to 12,000 pixels per side and 48 megapixels. It stores the original bytes and creates an uncropped preview with rotation correction.
+- Recognition keeps more detail in very wide, tall, or high-resolution images. Tesseract reads overlapping tiles when needed and the PDF decoder uses embedded text when present. OpenCV identifies symbol contours, traces shared and dashed connectors, and checks arrowheads. The graph retains text observations, detected geometry, inferred relationships, confidence, and human edits. There is no paid API dependency.
 - Temporary guest projects expire after 24 hours. **Save project** extends access for 30 days via a private project link. The service stores original files, registered previews, detected graphs, corrected graphs, and exported artifacts separately. Anyone with a project link can open or edit it.
 - Use the registered preview to inspect overlays and **Download the original file** in the source viewer to access the original bytes. If recognition cannot build a graph, the upload dialog offers a manual start and the workspace provides editing tools.
-- Recognition targets conventional printed and digital flowcharts with English OCR. Handwriting, swimlanes, UML, circuits, and other chart families are outside this release. Crossings, faint arrows, sharp rotation, and distorted photos can need correction.
+- Recognition targets printed and digital flowcharts with English OCR. It includes common swimlane headings, multiword branch labels, callout text, input/output shapes, documents, and data stores. Handwriting and specialized notation such as UML and circuits are outside this release. Ambiguous crossings, faint arrows, and distorted photos can still need correction.
 
 ## Verification and deliverables
 
@@ -54,9 +55,9 @@ npm test
 
 Set CHROME_PATH to use an installed Chromium-compatible browser. The browser tests start both services automatically or use a running app specified by DIAGRAMALIVE_URL.
 
-- [Six sample diagrams and their ground-truth graphs](public/samples)
-- [60 labeled evaluation diagrams](evaluation/corpus.zip) and [machine-readable results](evaluation/results.json)
+- [Seven sample diagrams and their ground truth](public/samples)
+- [60 labeled evaluation diagrams](evaluation/corpus.zip), seven additional size and layout cases, and [machine-readable results](evaluation/results.json)
 - [Evaluation report](docs/evaluation.md)
 - [Accessibility test notes](docs/accessibility.md)
 - [Two-minute demo script](docs/demo.md)
-- [Workspace screenshot](docs/screenshots/workspace.png), [review screenshot](docs/screenshots/review.png), [dark outline screenshot](docs/screenshots/dark-outline.png), and [mobile outline screenshot](docs/screenshots/mobile-outline.png)
+- [Workspace screenshot](docs/screenshots/workspace.png), [review screenshot](docs/screenshots/review.png), [dark outline screenshot](docs/screenshots/dark-outline.png), [annotated diagram screenshot](docs/screenshots/annotations.png), and [mobile outline screenshot](docs/screenshots/mobile-outline.png)

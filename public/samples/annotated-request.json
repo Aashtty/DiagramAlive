@@ -1,0 +1,62 @@
+{
+  "steps": {
+    "Start": [
+      688,
+      95
+    ],
+    "Check request": [
+      688,
+      250
+    ],
+    "Ready to file?": [
+      688,
+      440
+    ],
+    "Read input": [
+      357,
+      719
+    ],
+    "Issue summary": [
+      985,
+      719
+    ],
+    "End": [
+      688,
+      1010
+    ]
+  },
+  "connections": [
+    [
+      "Check request",
+      "Ready to file?"
+    ],
+    [
+      "Issue summary",
+      "End"
+    ],
+    [
+      "Read input",
+      "End"
+    ],
+    [
+      "Ready to file?",
+      "Issue summary"
+    ],
+    [
+      "Ready to file?",
+      "Read input"
+    ],
+    [
+      "Start",
+      "Check request"
+    ]
+  ],
+  "branchLabels": [
+    "Needs more info",
+    "Ready to publish"
+  ],
+  "annotations": [
+    "Note: Save copies to the archive.",
+    "Retain records for two years."
+  ]
+}

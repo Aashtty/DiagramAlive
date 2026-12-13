@@ -2298,5 +2298,980 @@
       "confirmed": [],
       "reviewed": false
     }
+  },
+  {
+    "id": "annotated-request",
+    "title": "Annotated request routing",
+    "description": "Follow a shared process with a dashed branch, a document, and a two-line note.",
+    "tag": "Notes and symbols",
+    "graphic": "file",
+    "graph": {
+      "title": "Annotated request routing",
+      "source": "/samples/annotated-request.webp",
+      "width": 1450,
+      "height": 1208,
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "start",
+          "text": "Start",
+          "box": {
+            "x": 617,
+            "y": 64,
+            "width": 213,
+            "height": 72
+          },
+          "confidence": {
+            "score": 0.86,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.97,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          }
+        },
+        {
+          "id": "n2",
+          "type": "process",
+          "text": "Check request",
+          "box": {
+            "x": 591,
+            "y": 219,
+            "width": 265,
+            "height": 89
+          },
+          "confidence": {
+            "score": 0.92,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.97,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          }
+        },
+        {
+          "id": "n3",
+          "type": "decision",
+          "text": "Ready to file?",
+          "box": {
+            "x": 564,
+            "y": 392,
+            "width": 319,
+            "height": 142
+          },
+          "confidence": {
+            "score": 0.93,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.97,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          }
+        },
+        {
+          "id": "n4",
+          "type": "process",
+          "text": "Read input",
+          "box": {
+            "x": 223,
+            "y": 707,
+            "width": 305,
+            "height": 98
+          },
+          "confidence": {
+            "score": 0.89,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.96,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          },
+          "symbol": "data",
+          "outline": [
+            [
+              0.0,
+              0.9796
+            ],
+            [
+              0.0787,
+              0.0
+            ],
+            [
+              0.9967,
+              0.0102
+            ],
+            [
+              0.9213,
+              0.9898
+            ]
+          ]
+        },
+        {
+          "id": "n5",
+          "type": "process",
+          "text": "Issue summary",
+          "box": {
+            "x": 881,
+            "y": 705,
+            "width": 309,
+            "height": 102
+          },
+          "confidence": {
+            "score": 0.84,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.94,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          },
+          "symbol": "document",
+          "outline": [
+            [
+              0.0,
+              0.0098
+            ],
+            [
+              0.9935,
+              0.0
+            ],
+            [
+              0.9968,
+              0.8529
+            ],
+            [
+              0.8058,
+              0.8235
+            ],
+            [
+              0.4951,
+              0.8627
+            ],
+            [
+              0.2071,
+              0.9902
+            ],
+            [
+              0.0032,
+              0.9902
+            ]
+          ]
+        },
+        {
+          "id": "n6",
+          "type": "end",
+          "text": "End",
+          "box": {
+            "x": 617,
+            "y": 1025,
+            "width": 213,
+            "height": 74
+          },
+          "confidence": {
+            "score": 0.86,
+            "reason": "Enclosed contour geometry"
+          },
+          "ocrConfidence": {
+            "score": 0.97,
+            "reason": "Tesseract word confidence"
+          },
+          "history": [],
+          "provenance": {
+            "kind": "detected",
+            "evidence": "OpenCV contour and text inside it"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n3",
+          "target": "n4",
+          "direction": "forward",
+          "geometry": [
+            [
+              564,
+              463
+            ],
+            [
+              375,
+              463
+            ],
+            [
+              375,
+              707
+            ]
+          ],
+          "confidence": {
+            "score": 0.85,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false,
+          "label": {
+            "text": "Needs more info",
+            "box": {
+              "x": 282,
+              "y": 570,
+              "width": 187,
+              "height": 33
+            },
+            "confidence": {
+              "score": 0.81,
+              "reason": "Nearby OCR text"
+            },
+            "provenance": {
+              "kind": "inferred",
+              "evidence": "Text grouped on the same line near the connector"
+            }
+          }
+        },
+        {
+          "id": "e2",
+          "source": "n4",
+          "target": "n6",
+          "direction": "forward",
+          "geometry": [
+            [
+              375,
+              804
+            ],
+            [
+              377,
+              952
+            ],
+            [
+              723,
+              952
+            ],
+            [
+              723,
+              1025
+            ]
+          ],
+          "confidence": {
+            "score": 0.9,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false
+        },
+        {
+          "id": "e3",
+          "source": "n5",
+          "target": "n6",
+          "direction": "forward",
+          "geometry": [
+            [
+              1033,
+              794
+            ],
+            [
+              1034,
+              951
+            ],
+            [
+              723,
+              952
+            ],
+            [
+              723,
+              1025
+            ]
+          ],
+          "confidence": {
+            "score": 0.9,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false
+        },
+        {
+          "id": "e4",
+          "source": "n1",
+          "target": "n2",
+          "direction": "forward",
+          "geometry": [
+            [
+              723,
+              135
+            ],
+            [
+              723,
+              219
+            ]
+          ],
+          "confidence": {
+            "score": 0.9,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false
+        },
+        {
+          "id": "e5",
+          "source": "n2",
+          "target": "n3",
+          "direction": "forward",
+          "geometry": [
+            [
+              723,
+              307
+            ],
+            [
+              723,
+              392
+            ]
+          ],
+          "confidence": {
+            "score": 0.92,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false
+        },
+        {
+          "id": "e6",
+          "source": "n3",
+          "target": "n5",
+          "direction": "forward",
+          "geometry": [
+            [
+              882,
+              463
+            ],
+            [
+              1035,
+              464
+            ],
+            [
+              1035,
+              675
+            ],
+            [
+              1039,
+              682
+            ],
+            [
+              1035,
+              705
+            ]
+          ],
+          "confidence": {
+            "score": 0.85,
+            "reason": "Arrowhead and node contacts agree"
+          },
+          "provenance": {
+            "kind": "inferred",
+            "evidence": "Skeleton path between detected boundaries; direction based on endpoint ink."
+          },
+          "history": [],
+          "uncertain": false,
+          "label": {
+            "text": "Ready to publish",
+            "box": {
+              "x": 940,
+              "y": 557,
+              "width": 189,
+              "height": 59
+            },
+            "confidence": {
+              "score": 0.91,
+              "reason": "Nearby OCR text"
+            },
+            "provenance": {
+              "kind": "inferred",
+              "evidence": "Text grouped on the same line near the connector"
+            }
+          }
+        }
+      ],
+      "observations": [
+        {
+          "text": "C",
+          "box": {
+            "x": 612,
+            "y": 64,
+            "width": 35,
+            "height": 72
+          },
+          "confidence": {
+            "score": 0.72,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Start",
+          "box": {
+            "x": 690,
+            "y": 85,
+            "width": 66,
+            "height": 41
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Note:",
+          "box": {
+            "x": 900,
+            "y": 177,
+            "width": 73,
+            "height": 24
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Save",
+          "box": {
+            "x": 985,
+            "y": 177,
+            "width": 68,
+            "height": 24
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "copies",
+          "box": {
+            "x": 1062,
+            "y": 178,
+            "width": 94,
+            "height": 29
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "to",
+          "box": {
+            "x": 1165,
+            "y": 179,
+            "width": 28,
+            "height": 22
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "the",
+          "box": {
+            "x": 1202,
+            "y": 176,
+            "width": 45,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "archive.",
+          "box": {
+            "x": 1257,
+            "y": 176,
+            "width": 109,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Check",
+          "box": {
+            "x": 619,
+            "y": 251,
+            "width": 91,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "request",
+          "box": {
+            "x": 720,
+            "y": 253,
+            "width": 107,
+            "height": 29
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Retain",
+          "box": {
+            "x": 900,
+            "y": 228,
+            "width": 87,
+            "height": 23
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "records",
+          "box": {
+            "x": 998,
+            "y": 226,
+            "width": 106,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "for",
+          "box": {
+            "x": 1114,
+            "y": 226,
+            "width": 38,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "two",
+          "box": {
+            "x": 1161,
+            "y": 229,
+            "width": 53,
+            "height": 22
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "years.",
+          "box": {
+            "x": 1223,
+            "y": 233,
+            "width": 81,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "R",
+          "box": {
+            "x": 628,
+            "y": 452,
+            "width": 16,
+            "height": 23
+          },
+          "confidence": {
+            "score": 0.93,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "wmesene",
+          "box": {
+            "x": 912,
+            "y": 460,
+            "width": 106,
+            "height": 6
+          },
+          "confidence": {
+            "score": 0.0,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "eady",
+          "box": {
+            "x": 646,
+            "y": 450,
+            "width": 70,
+            "height": 31
+          },
+          "confidence": {
+            "score": 0.46,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "to",
+          "box": {
+            "x": 725,
+            "y": 453,
+            "width": 28,
+            "height": 22
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "file?",
+          "box": {
+            "x": 762,
+            "y": 450,
+            "width": 57,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Needs",
+          "box": {
+            "x": 282,
+            "y": 575,
+            "width": 70,
+            "height": 18
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "more",
+          "box": {
+            "x": 363,
+            "y": 570,
+            "width": 41,
+            "height": 33
+          },
+          "confidence": {
+            "score": 0.73,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "info",
+          "box": {
+            "x": 421,
+            "y": 574,
+            "width": 48,
+            "height": 19
+          },
+          "confidence": {
+            "score": 0.73,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Ready",
+          "box": {
+            "x": 940,
+            "y": 575,
+            "width": 69,
+            "height": 23
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "to",
+          "box": {
+            "x": 1016,
+            "y": 557,
+            "width": 22,
+            "height": 59
+          },
+          "confidence": {
+            "score": 0.8,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "publish",
+          "box": {
+            "x": 1046,
+            "y": 574,
+            "width": 83,
+            "height": 24
+          },
+          "confidence": {
+            "score": 0.96,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "WV",
+          "box": {
+            "x": 366,
+            "y": 684,
+            "width": 19,
+            "height": 15
+          },
+          "confidence": {
+            "score": 0.43,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "Issue",
+          "box": {
+            "x": 932,
+            "y": 745,
+            "width": 71,
+            "height": 23
+          },
+          "confidence": {
+            "score": 0.92,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "summary",
+          "box": {
+            "x": 1011,
+            "y": 750,
+            "width": 130,
+            "height": 25
+          },
+          "confidence": {
+            "score": 0.95,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        },
+        {
+          "text": "(end",
+          "box": {
+            "x": 612,
+            "y": 1024,
+            "width": 137,
+            "height": 75
+          },
+          "confidence": {
+            "score": 0.56,
+            "reason": "Tesseract OCR"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Word bounding box on the registered source image"
+          }
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "text": "Note: Save copies to the archive.\nRetain records for two years.",
+          "kind": "note",
+          "box": {
+            "x": 900,
+            "y": 176,
+            "width": 466,
+            "height": 82
+          },
+          "confidence": {
+            "score": 0.97,
+            "reason": "OCR confidence"
+          },
+          "provenance": {
+            "kind": "detected",
+            "evidence": "Separate text on the registered source image"
+          }
+        }
+      ],
+      "notices": [],
+      "confirmed": [],
+      "reviewed": false,
+      "preparation": {
+        "rotationDegrees": 0,
+        "scale": 1.0507246376811594,
+        "preservesFullImage": true
+      },
+      "description": "Follow a shared process with a dashed branch, a document, and a two-line note."
+    }
   }
 ]

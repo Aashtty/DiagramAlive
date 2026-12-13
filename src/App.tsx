@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, CheckCircle2,
-  ChevronDown, ChevronRight, CircleHelp, Code2, Diamond, FileImage, FileText, GitBranch, Image, Keyboard,
+  ChevronDown, ChevronRight, CircleHelp, Code2, Diamond, FileImage, FileText, StickyNote, GitBranch, Image, Keyboard,
   Layers3, List, LocateFixed, Maximize2, Moon, Network, Pencil, Play, Plus, Redo2, RotateCcw, ScanLine,
   Search, Sparkles, Sun, Undo2, Upload, X,
 } from 'lucide-react'
@@ -11,11 +11,11 @@ import type { Job } from './api'
 import { download, formats } from './export'
 import type { Format } from './export'
 import {
-  connected, incoming, nodeById, ordered, outgoing, pathToEnd, plural, reroute, reviews, routesToEnds, stats, typeName,
+  connected, incoming, nodeById, ordered, outgoing, pathToEnd, plural, reroute, reviews, routesToEnds, stats, symbolName, typeName,
 } from './model'
-import type { BoundingBox, Edge, Graph, Node, NodeType, Sample } from './model'
+import type { Annotation, BoundingBox, Edge, Graph, Node, NodeType, Sample } from './model'
 import sampleData from './samples.json'
-import { BranchButton, EdgeEditor, EmptyInspector, Modal, NodeEditor, Outline, Shortcuts, TypeIcon } from './ui'
+import { AnnotationEditor, BranchButton, EdgeEditor, EmptyInspector, Modal, NodeEditor, OriginalViewer, Outline, Shortcuts, TypeIcon } from './ui'
 
 const samples = sampleData as unknown as Sample[]
 const first = samples[0]
@@ -23,7 +23,7 @@ const certain = { score: 1, reason: 'Confirmed by a reviewer' }
 const edited = { kind: 'edited', evidence: 'Updated in the review workspace' } as const
 const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[-_]+/g,' ').trim() || 'Untitled diagram'
 const sampleIcon = { git: GitBranch, book: BookOpen, loop: RotateCcw, file: FileText, scan: ScanLine }
-type Screen = 'samples' | 'upload' | 'export' | 'help' | 'source' | 'node' | 'edge' | 'connections' | 'reviewed' | 'routes' | 'save'
+type Screen = 'samples' | 'upload' | 'export' | 'help' | 'source' | 'node' | 'edge' | 'annotations' | 'annotation' | 'connections' | 'reviewed' | 'routes' | 'save'
 type History = { past: Graph[]; graph: Graph; future: Graph[] }
 const editEntry = (field: string, before: string, after: string) => ({ at: new Date().toISOString(), field, before, after })
 
@@ -34,6 +34,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('diagramalive-theme') || 'light')
   const [selected, setSelected] = useState<string | undefined>('urgent')
   const [chosenEdge, setChosenEdge] = useState<string>()
+  const [selectedNote, setSelectedNote] = useState<string>()
   const [view, setView] = useState<'diagram' | 'outline'>('diagram')
   const [inspector, setInspector] = useState<'step' | 'review'>('step')
   const [overlays, setOverlays] = useState(true)
@@ -66,6 +67,8 @@ export default function App() {
   const list = useMemo(() => ordered(graph), [graph])
   const current = nodeById(graph, selected)
   const edge = graph.edges.find(item => item.id === chosenEdge)
+  const notes = graph.annotations || []
+  const annotation = notes.find(note => note.id === editorId)
   const review = queue.find(item => item.id === reviewId) || queue[0]
   const reviewEdge = review?.kind === 'edge' ? graph.edges.find(item => item.id === review.subject) : undefined
   const matches = query.trim() ? new Set(list.filter(node => node.text.toLowerCase().includes(query.trim().toLowerCase())).map(node => node.id)) : undefined
@@ -74,7 +77,7 @@ export default function App() {
     : undefined
   const predecessors = current ? incoming(graph, current.id) : []
   const successors = current ? outgoing(graph, current.id) : []
-  const sourceName = sample ? sample.id + '.png' : loadedFilename || graph.title
+  const sourceName = sample ? sample.graph.source.split('/').at(-1) || sample.title : loadedFilename || graph.title
   const filename = sourceName.length > 43 ? sourceName.slice(0,39) + '…' : sourceName
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('diagramalive-theme', theme) }, [theme])
@@ -111,7 +114,7 @@ export default function App() {
     if (graph.source.startsWith('blob:') && graph.source !== next.source) URL.revokeObjectURL(graph.source)
     setHistory({ past: [], graph: next, future: [] })
     setSelected(next.nodes.find(node => node.type === 'decision')?.id || ordered(next)[0]?.id)
-    setChosenEdge(undefined); setReviewId(undefined); setSample(fromSample); setView('diagram')
+    setChosenEdge(undefined); setSelectedNote(undefined); setReviewId(undefined); setSample(fromSample); setView('diagram')
     setInspector('step'); setQuery(''); setShowSearch(false); setRoute([]); setLit(0); setJobId(id)
     setSavedUrl(''); setOverlays(true); setLoadedFilename(name || '')
     if (fromSample) { setFile(undefined); setJob(undefined) }
@@ -143,6 +146,7 @@ export default function App() {
     const node = nodeById(graph, id)
     if (!node) return
     setChosenEdge(undefined)
+    setSelectedNote(undefined)
     setSelected(id)
     setInspector('step')
     setAnnouncement(typeName[node.type] + ', ' + node.text + '. ' + plural(outgoing(graph, id).length, 'outgoing connection') + '.')
@@ -158,6 +162,7 @@ export default function App() {
     const target = graph.edges.find(item => item.id === id)
     if (!target) return
     setChosenEdge(id)
+    setSelectedNote(undefined)
     setSelected(target.source || undefined)
     if (queue.some(item => item.subject === id && item.kind === 'edge')) { setInspector('review'); setReviewId('edge-' + id) }
     else setInspector('step')
@@ -223,7 +228,7 @@ export default function App() {
     let node: Node
     if (previous) {
       const changes = [editEntry('text', previous.text, text), editEntry('type', previous.type, type), editEntry('box', JSON.stringify(previous.box), JSON.stringify(box))].filter(item => item.before !== item.after)
-      node = { ...previous, text, type, box, ocrConfidence: certain, confidence: certain, provenance: edited,
+      node = { ...previous, ...(previous.type === type ? {} : { symbol: undefined, outline: undefined }), text, type, box, ocrConfidence: certain, confidence: certain, provenance: edited,
         history: [...previous.history, ...changes, ...(changes.length ? [] : [editEntry('confirmed', 'automatic', 'human')])] }
     } else {
       node = { id: crypto.randomUUID(), type, text, box,
@@ -292,10 +297,26 @@ export default function App() {
     path,
   })) : [])
 
+  function openNote(id: string) {
+    const note = notes.find(item => item.id === id)
+    if (!note) return
+    setSelectedNote(id)
+    setOverlays(true)
+    open('annotation',id)
+    setAnnouncement(note.kind === 'lane' ? 'Section heading highlighted.' : 'Annotation highlighted on the original.')
+  }
+
+  function saveNote(text: string, kind: Annotation['kind']) {
+    if (!annotation) return
+    change({ ...graph, annotations: notes.map(note => note.id === annotation.id
+      ? { ...note, text, kind, provenance: edited, confidence: certain } : note) },'Annotation updated.')
+    setModal('annotations')
+  }
+
   function chooseFile(next?: File) {
     if (!next) return
-    if (!/\.(png|jpe?g|pdf)$/i.test(next.name)) { setUploadError('Choose a PNG, JPG, or single-page PDF.'); return }
-    if (next.size > 15 * 1024 * 1024) { setUploadError('This file exceeds the 15 MB limit.'); return }
+    if (!/\.(png|jpe?g|webp|pdf)$/i.test(next.name)) { setFile(undefined); setUploadError('Choose a PNG, JPG, WebP, or single-page PDF.'); return }
+    if (next.size > 30 * 1024 * 1024) { setFile(undefined); setUploadError('This file exceeds the 30 MB limit.'); return }
     setUploadError(''); setJob(undefined); setFile(next)
   }
   async function analyze() {
@@ -327,7 +348,7 @@ export default function App() {
     let source = job?.source
     let width = job?.width
     let height = job?.height
-    if (!source && /\.(png|jpe?g)$/i.test(file.name)) {
+    if (!source && /\.(png|jpe?g|webp)$/i.test(file.name)) {
       source = URL.createObjectURL(file)
       const image = new window.Image()
       image.src = source
@@ -391,6 +412,7 @@ export default function App() {
           <span><Diamond size={15}/><b>{info.decisions}</b> {info.decisions === 1 ? 'decision' : 'decisions'}</span>
           <span><GitBranch size={15}/><b>{info.branches}</b> {info.branches === 1 ? 'branch' : 'branches'}</span>
           {info.loops > 0 && <span><RotateCcw size={14}/><b>{info.loops}</b> {info.loops === 1 ? 'loop' : 'loops'}</span>}
+          {notes.length > 0 && <button className="annotation-button" onClick={() => open('annotations')}><StickyNote size={15}/>{plural(notes.length,'annotation')}<ChevronRight size={13}/></button>}
           <button className={info.checks ? 'review-pill' : 'review-pill clear'} onClick={() => showReview()}>{info.checks ? <AlertTriangle size={14}/> : <CheckCircle2 size={14}/>} {info.checks ? plural(info.checks, 'item') + ' to review' : 'Review workspace'} <ChevronRight size={13}/></button>
         </div>
         <div className="analysis-state"><i/>{graph.reviewed ? 'Reviewed' : sample ? 'Sample analyzed' : 'Analysis complete'}</div>
@@ -403,11 +425,11 @@ export default function App() {
             <button className="icon-button small" aria-label="Enlarge original" title="Enlarge original" onClick={() => open('source')}><Maximize2 size={16}/></button>
           </div>
           <div className="source-area">
-            <div className="source-paper">
+            <div className="source-paper" style={{ '--source-ratio': graph.width / graph.height } as React.CSSProperties}>
               <div className="paper-top"><span>INPUT IMAGE</span><ScanLine size={13}/></div>
               <div className="source-art" style={{ aspectRatio: `${graph.width} / ${graph.height}` }}>
                 <img src={graph.source} alt={'Original image of ' + graph.title}/>
-                {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} candidates={candidates} overlay/>}
+                {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} candidates={candidates} selectedNote={selectedNote} onNote={openNote} overlay/>}
               </div>
             </div>
           </div>
@@ -426,8 +448,8 @@ export default function App() {
             </div>
           </div>
           <div className="canvas-frame" id="reading-view" tabIndex={-1}>
-            {view === 'diagram' ? <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} route={route} lit={lit} matches={matches} candidates={candidates}/> :
-              <Outline graph={graph} selected={selected} select={select} matches={matches} inspectEdge={inspectEdge}/>}
+            {view === 'diagram' ? <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} route={route} lit={lit} matches={matches} candidates={candidates} selectedNote={selectedNote} onNote={openNote}/> :
+              <Outline graph={graph} selected={selected} select={select} matches={matches} inspectEdge={inspectEdge} onNote={openNote}/>}
             <div className={'canvas-search ' + (view === 'outline' ? 'light-search' : '')}
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setShowSearch(false) }}
               onKeyDown={event => {
@@ -474,6 +496,7 @@ export default function App() {
                   <button className="button review-edit" onClick={() => open('edge')}><Plus size={14}/> Add connection</button>
                   {outgoing(graph, review.subject || '').map(item => <button key={item.id} className="review-option" onClick={() => open('edge',item.id)}><Pencil size={14}/>{item.label?.text || nodeById(graph,item.target)?.text || 'Unlabeled connection'}</button>)}
                 </> : <>
+                  {review.id === 'isolated-text' && notes.length > 0 && <button className="button review-edit" onClick={() => open('annotations')}><StickyNote size={15}/> Review annotations</button>}
                   <button className="button review-edit" onClick={() => open('node')}><Plus size={14}/> Add step</button>
                   {graph.nodes.length > 0 && <button className="button review-edit" onClick={() => open('edge')}><Plus size={14}/> Add connection</button>}
                 </>}
@@ -497,7 +520,7 @@ export default function App() {
               <button className="button review-edit" onClick={() => open('edge',edge.id)}><Pencil size={14}/> Edit connection</button>
             </> : current ? <>
               <div className="step-heading">
-                <div className={'type-pill ' + current.type}><TypeIcon type={current.type} size={13}/> {typeName[current.type]}</div>
+                <div className={'type-pill ' + current.type}><TypeIcon type={current.type} size={13}/> {current.symbol ? symbolName[current.symbol] : typeName[current.type]}</div>
                 <button className="icon-button small edit-chip" title="Edit step" aria-label="Edit step" onClick={() => open('node',current.id)}><Pencil size={15}/></button>
               </div>
               <h3>{current.text}</h3>
@@ -552,12 +575,12 @@ export default function App() {
     </Modal>}
     {modal === 'upload' && <Modal title="Upload a diagram" close={close}>
       <p className="modal-intro">Turn a diagram you can only see into a process you can actually explore.</p>
-      <input ref={fileInput} className="sr-only" tabIndex={-1} type="file" aria-label="Choose diagram file" accept=".png,.jpg,.jpeg,.pdf" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
+      <input ref={fileInput} className="sr-only" tabIndex={-1} type="file" aria-label="Choose diagram file" accept=".png,.jpg,.jpeg,.webp,.pdf" onChange={event => { chooseFile(event.target.files?.[0]); event.target.value = '' }}/>
       <button className={'drop-zone' + (dragOver ? ' drag-over' : '')} disabled={processing} onClick={() => fileInput.current?.click()}
         onDragOver={event => { event.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
         onDrop={event => { event.preventDefault(); setDragOver(false); if (!processing) chooseFile(event.dataTransfer.files[0]) }}>
         <span><Upload size={23}/></span><strong>{file ? file.name : 'Drop your flowchart here'}</strong>
-        <small>{file ? 'Choose a different file' : 'or browse for a PNG, JPG, or single-page PDF'}</small>
+        <small>{file ? 'Choose a different file' : 'or browse for a PNG, JPG, WebP, or single-page PDF'}</small>
       </button>
       {processing && <div className="stage-list" role="status" aria-live="polite">
         {stages.map((stage, index) => <span className={job && job.stage >= index ? 'in-progress' : ''} key={stage}>
@@ -565,7 +588,7 @@ export default function App() {
           {stage}{job?.stage === index && <small>In progress</small>}</span>)}
       </div>}
       {uploadError && <p className="upload-error" role="alert"><AlertTriangle size={17}/>{uploadError}</p>}
-      <p className="privacy-note">Printed and digital flowcharts up to 15 MB. Guest uploads expire after 24 hours unless saved.</p>
+      <p className="privacy-note">Printed and digital flowcharts up to 30 MB. Guest uploads expire after 24 hours unless saved.</p>
       <div className="modal-actions upload-actions">
         {file && !processing && <button className="text-button" onClick={() => void manual()}>Start with manual editing</button>}
         <button className="button primary" disabled={!file || processing} onClick={() => void analyze()}><ScanLine size={16}/>{processing ? 'Analyzing…' : uploadError ? 'Try analysis again' : 'Analyze diagram'}</button>
@@ -581,10 +604,23 @@ export default function App() {
     </Modal>}
     {modal === 'help' && <Modal title="Keyboard shortcuts" close={close}><Shortcuts/></Modal>}
     {modal === 'source' && <Modal title="Original source" close={close} wide>
-      <div className="source-enlarged" style={{ aspectRatio: `${graph.width} / ${graph.height}` }}><img src={graph.source} alt={'Original image of ' + graph.title}/>
-        {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} overlay/>}
-      </div>
+      <OriginalViewer graph={graph} overlays={overlays} selected={selected} edge={chosenEdge} note={selectedNote}/>
       {jobId && <p className="privacy-note"><a href={'/api/jobs/' + jobId + '/original'} download={loadedFilename}>Download the original file</a></p>}
+    </Modal>}
+    {modal === 'annotations' && <Modal title="Diagram annotations" close={close}>
+      <p className="modal-intro">Review detected notes and section headings alongside the original.</p>
+      {notes.length ? <div className="format-list annotation-list">
+        {notes.map(note => <button key={note.id} onClick={() => openNote(note.id)}><span className="format-icon"><StickyNote size={17}/></span>
+          <span><strong>{note.text}</strong><small>{note.kind === 'lane' ? 'Section heading' : 'Note'}{note.confidence.score < .66 ? ' · Needs review' : ''}</small></span><Pencil size={16}/>
+        </button>)}
+      </div> : <p>No annotations remain.</p>}
+    </Modal>}
+    {modal === 'annotation' && annotation && <Modal title="Edit annotation" close={() => setModal(undefined)}>
+      <AnnotationEditor key={annotation.id} graph={graph} note={annotation} save={saveNote} remove={() => {
+        change({ ...graph, annotations: notes.filter(note => note.id !== annotation.id) },'Annotation removed.')
+        setSelectedNote(undefined)
+        setModal('annotations')
+      }}/>
     </Modal>}
     {modal === 'node' && <Modal title={editorId ? 'Edit step' : 'Add step'} close={close}><NodeEditor graph={graph} node={nodeById(graph,editorId)} save={editNode} remove={editorId ? () => removeItem('node',editorId) : undefined}/></Modal>}
     {modal === 'edge' && <Modal title={editorId ? 'Edit connection' : 'Add connection'} close={close}>

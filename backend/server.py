@@ -23,7 +23,7 @@ from .recognition import InputError, analyze, decode
 
 ROOT = Path(os.environ.get("DIAGRAMALIVE_DATA", Path(tempfile.gettempdir()) / "diagramalive-projects")).resolve()
 STATIC = Path(__file__).resolve().parents[1] / "dist"
-FILE_LIMIT = 15 * 1024 * 1024
+FILE_LIMIT = 30 * 1024 * 1024
 GRAPH_LIMIT = 5 * 1024 * 1024
 MAX_PENDING = 12
 GUEST_LIFETIME = 24 * 3600
@@ -31,7 +31,7 @@ SAVED_LIFETIME = 30 * GUEST_LIFETIME
 JOB_PATTERN = re.compile(r"^/api/jobs/([a-f0-9]{32})(?:/(.*))?$")
 FORMATS = {"html": "text/html", "json": "application/json", "svg": "image/svg+xml", "txt": "text/plain"}
 lock = threading.RLock()
-pool = ThreadPoolExecutor(max_workers=max(1, min(3, os.cpu_count() or 1)))
+pool = ThreadPoolExecutor(max_workers=max(1, min(2, os.cpu_count() or 1)))
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
 
@@ -80,7 +80,7 @@ def cleanup_loop():
             logging.exception("Guest cleanup failed")
 
 
-def analyze_project(project, title, image):
+def analyze_project(project, title, filename, extension):
     source = f"/api/jobs/{project.name}/image"
 
     def register(prepared):
@@ -91,10 +91,13 @@ def analyze_project(project, title, image):
         update(project, source=source,width=width,height=height)
 
     try:
+        image=decode((project/("original."+extension)).read_bytes(),filename)
         graph = analyze(image,title,source,lambda value:update(project,status="running",stage=value),register)
         with lock:
             write_json(project / "detected.json",graph)
             update(project,status="done",stage=4)
+    except InputError as error:
+        update(project,status="error",error=str(error))
     except Exception as error:
         logging.exception("Diagram analysis failed")
         message = str(error) if type(error) is RuntimeError else "Analysis stopped before it could build this diagram. Try another image or add steps manually."
@@ -126,6 +129,15 @@ def validate_graph(value, meta, project):
         if not isinstance(box,dict) or not all(numeric(box.get(key)) for key in ("x","y","width","height")):
             raise InputError("A step is missing valid image coordinates.")
         ids.add(node["id"])
+    annotations=value.get("annotations",[])
+    if not isinstance(annotations,list) or len(annotations)>500:
+        raise InputError("The annotation list is invalid.")
+    for annotation in annotations:
+        if not isinstance(annotation,dict) or not isinstance(annotation.get("id"),str) or not isinstance(annotation.get("text"),str) or annotation.get("kind") not in ("note","lane"):
+            raise InputError("An annotation is missing its text or type.")
+        box=annotation.get("box")
+        if not isinstance(box,dict) or not all(numeric(box.get(key)) for key in ("x","y","width","height")):
+            raise InputError("An annotation needs valid source coordinates.")
     edge_ids=set()
     for edge in value["edges"]:
         if not isinstance(edge,dict) or not isinstance(edge.get("id"),str) or edge["id"] in edge_ids or edge.get("direction") not in ("unknown","forward"):
@@ -287,10 +299,11 @@ class Handler(BaseHTTPRequestHandler):
     def create(self,parts):
         name=parse_qs(parts.query).get("name",[""])[0][:240]
         if "." not in name:
-            raise InputError("The diagram needs a PNG, JPG, or PDF filename.")
+            raise InputError("The diagram needs a PNG, JPG, WebP, or PDF filename.")
         contents=self.body(FILE_LIMIT)
-        image=decode(contents,name)
         extension=name.lower().rsplit(".",1)[-1]
+        if extension not in ("png","jpg","jpeg","webp","pdf"):
+            raise InputError("Choose a PNG, JPG, WebP, or single-page PDF.")
         filename="".join(char for char in name if char.isprintable()).replace("\\","/").rsplit("/",1)[-1]
         title=re.sub(r"[-_]+"," ",filename.rsplit(".",1)[0]).strip() or "Untitled flowchart"
         with lock:
@@ -306,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             meta=dict(id=id,status="pending",stage=0,expires=time.time()+GUEST_LIFETIME,saved=False,
                       extension=extension,filename=filename)
             write_json(project/"job.json",meta)
-        pool.submit(analyze_project,project,title,image)
+        pool.submit(analyze_project,project,title,filename,extension)
         self.json(202,{key:value for key,value in meta.items() if key!="extension"})
 
     def static(self,path):

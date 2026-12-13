@@ -5,9 +5,11 @@ export type Confidence = { score: number; reason: string }
 export type Provenance = { kind: 'observed' | 'detected' | 'inferred' | 'authored' | 'edited'; evidence: string }
 export type Edit = { at: string; field: string; before: string; after: string }
 export type Label = { text: string; box?: BoundingBox; confidence: Confidence; provenance: Provenance }
+export type Annotation = Label & { id: string; kind: 'note' | 'lane'; box: BoundingBox }
+export type Symbol = 'data' | 'document' | 'reference' | 'storage' | 'subroutine'
 export type Node = {
   id: string; type: NodeType; text: string; box: BoundingBox; ocrConfidence: Confidence
-  confidence: Confidence; provenance: Provenance; history: Edit[]
+  confidence: Confidence; provenance: Provenance; history: Edit[]; symbol?: Symbol; outline?: Point[]
 }
 export type Edge = {
   id: string; source: string | null; target: string | null; direction: 'forward' | 'unknown'
@@ -17,9 +19,10 @@ export type Edge = {
 export type Review = { id: string; kind: 'edge' | 'node' | 'notice'; subject?: string; title: string; detail: string }
 export type Graph = {
   title: string; description?: string; width: number; height: number; source: string
-  nodes: Node[]; edges: Edge[]; observations: Label[]; notices: Review[]; confirmed: string[]; reviewed: boolean
+  nodes: Node[]; edges: Edge[]; observations: Label[]; annotations?: Annotation[]; notices: Review[]; confirmed: string[]; reviewed: boolean
 }
 export type Sample = { id: string; title: string; description: string; tag: string; graphic: string; graph: Graph }
+export const symbolName: Record<Symbol,string> = { data: 'Input / output', document: 'Document', reference: 'Reference', storage: 'Data store', subroutine: 'Subroutine' }
 export const typeName: Record<NodeType, string> = { start: 'Start', process: 'Process', decision: 'Decision', end: 'End', unknown: 'Unclassified' }
 
 export const nodeById = (graph: Graph, id: string | null | undefined) => graph.nodes.find(node => node.id === id)
@@ -116,7 +119,7 @@ export function routesToEnds(graph: Graph, from: string, limit = 8) {
 }
 
 export function reviews(graph: Graph): Review[] {
-  const items: Review[] = graph.notices.filter(item => item.id !== 'components')
+  const items: Review[] = graph.notices.filter(item => item.id !== 'components' && (item.id !== 'isolated-text' || !graph.annotations || graph.annotations.some(note => note.confidence.score < .66)))
   const visited = new Set<string>()
   let groups = 0
   for (const node of graph.nodes) {

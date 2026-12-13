@@ -162,6 +162,20 @@ def main():
         if id == "blurry-intake":
             truth["nodes"][1].update(text="Receive support ticket",ocrConfidence=CERTAIN)
         (OUT / (id + ".json")).write_text(json.dumps(truth, indent=2) + "\n")
+    from .complex_cases import annotations
+    from .recognition import analyze
+
+    annotated=annotations()
+    name="annotated-request"
+    title="Annotated request routing"
+    description="Follow a shared process with a dashed branch, a document, and a two-line note."
+    source="/samples/"+name+".webp"
+    annotated.image.save(OUT/(name+".webp"),lossless=True)
+    reconstructed=analyze(annotated.image,title,source)
+    reconstructed["description"]=description
+    samples.append(dict(id=name,title=title,description=description,tag="Notes and symbols",graphic="file",graph=reconstructed))
+    truth=dict(steps=annotated.steps,connections=sorted(annotated.edges),branchLabels=annotated.phrases,annotations=annotated.notes)
+    (OUT/(name+".json")).write_text(json.dumps(truth,indent=2)+"\n")
     (ROOT / "src" / "samples.json").write_text(json.dumps(samples, indent=2) + "\n")
 
 

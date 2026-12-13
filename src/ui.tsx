@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Circle, Diamond, GitBranch, Keyboard, Plus, Square, X } from 'lucide-react'
-import { connected, incoming, loopEdges, nodeById, ordered, outgoing, overview, typeName } from './model'
-import type { BoundingBox, Edge, Graph, Node, NodeType } from './model'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Circle, Diamond, GitBranch, Keyboard, Minus, Plus, Square, X } from 'lucide-react'
+import { connected, incoming, loopEdges, nodeById, ordered, outgoing, overview, symbolName, typeName } from './model'
+import type { Annotation, BoundingBox, Edge, Graph, Node, NodeType } from './model'
+import { GraphDrawing } from './GraphView'
 
 export function TypeIcon({ type, size = 15 }: { type: NodeType; size?: number }) {
   if (type === 'decision') return <Diamond size={size}/>
@@ -39,8 +40,8 @@ export function Shortcuts() {
   </div>
 }
 
-export function Outline({ graph, selected, select, matches, inspectEdge }: {
-  graph: Graph; selected?: string; select: (id: string, focus?: boolean) => void; matches?: Set<string>; inspectEdge: (id: string) => void
+export function Outline({ graph, selected, select, matches, inspectEdge, onNote }: {
+  graph: Graph; selected?: string; select: (id: string, focus?: boolean) => void; matches?: Set<string>; inspectEdge: (id: string) => void; onNote: (id: string) => void
 }) {
   const list = ordered(graph).filter(node => matches?.has(node.id) ?? true)
   const loops = loopEdges(graph)
@@ -62,7 +63,7 @@ export function Outline({ graph, selected, select, matches, inspectEdge }: {
     <ol className="outline-list">
       {list.map(node => <li key={node.id}>
         <article className={selected === node.id ? 'chosen' : ''} aria-current={selected === node.id ? 'step' : undefined}>
-          <h4 id={'outline-' + node.id} tabIndex={-1}><button className="outline-step" onClick={() => select(node.id)}><TypeIcon type={node.type}/>{node.text}<small>{typeName[node.type]}</small></button></h4>
+          <h4 id={'outline-' + node.id} tabIndex={-1}><button className="outline-step" onClick={() => select(node.id)}><TypeIcon type={node.type}/>{node.text}<small>{node.symbol ? symbolName[node.symbol] : typeName[node.type]}</small></button></h4>
           <div className="outline-relations">
             <div><b>Incoming</b>{incoming(graph,node.id).length ? <ul>{incoming(graph,node.id).map(edge => relationship(edge,false))}</ul> : <span>None</span>}</div>
             <div><b>{node.type === 'decision' ? 'Branch choices' : 'Outgoing'}</b>{outgoing(graph,node.id).length ? <ul>{outgoing(graph,node.id).map(edge => relationship(edge,true))}</ul> : <span>None</span>}</div>
@@ -70,8 +71,53 @@ export function Outline({ graph, selected, select, matches, inspectEdge }: {
         </article>
       </li>)}
     </ol>
+    {!!graph.annotations?.length && <section aria-label="Diagram annotations" className="outline-annotations">
+      <h4>Diagram annotations</h4>
+      <ul>{graph.annotations.map(note => <li key={note.id}><button className="text-button" onClick={() => onNote(note.id)}>{note.text}</button>{note.kind === 'lane' && <small>Section heading</small>}</li>)}</ul>
+    </section>}
     {graph.edges.some(edge => !edge.source) && <><h4>Connections needing a source</h4><ul>{graph.edges.filter(edge => !edge.source).map(edge => relationship(edge,true))}</ul></>}
   </section>
+}
+
+export function OriginalViewer({ graph, overlays, selected, edge, note }: {
+  graph: Graph; overlays: boolean; selected?: string; edge?: string; note?: string
+}) {
+  const [zoom,setZoom] = useState(1)
+  const scroll = useRef<HTMLDivElement>(null)
+  return <>
+    <div className="source-view-tools" aria-label="Original image zoom">
+      <button className="icon-button" aria-label="Zoom out original" disabled={zoom<=1} onClick={() => setZoom(value => Math.max(1,value/1.5))}><Minus size={17}/></button>
+      <output aria-label="Original zoom level">{Math.round(zoom*100)}%</output>
+      <button className="icon-button" aria-label="Zoom in original" disabled={zoom>=14} onClick={() => setZoom(value => Math.min(14,value*1.5))}><Plus size={17}/></button>
+      <button className="text-button" onClick={() => { setZoom(1); scroll.current?.scrollTo(0,0) }}>Fit original</button>
+    </div>
+    <div ref={scroll} className="source-scroll" tabIndex={0} aria-label="Scrollable original image">
+      <div className="source-fit" style={{ maxWidth: `${60*graph.width/graph.height}vh` }}>
+        <div className="source-expanded" style={{ aspectRatio: `${graph.width} / ${graph.height}`, width: `${zoom*100}%` }}>
+          <img src={graph.source} alt={'Original image of '+graph.title}/>
+          {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={edge} selectedNote={note} overlay/>}
+        </div>
+      </div>
+    </div>
+  </>
+}
+
+export function AnnotationEditor({ graph, note, save, remove }: {
+  graph: Graph; note: Annotation; save: (text: string, kind: Annotation['kind']) => void; remove: () => void
+}) {
+  const [text,setText] = useState(note.text)
+  const [kind,setKind] = useState(note.kind)
+  const { x,y,width,height } = note.box
+  const padding=Math.max(12,height*.52)
+  return <form className="editor" onSubmit={event => { event.preventDefault(); if (text.trim()) save(text.trim(),kind) }}>
+    <svg className="annotation-crop" viewBox={`${x-padding} ${y-padding} ${width+2*padding} ${height+2*padding}`} role="img" aria-label="Source image around this annotation">
+      <image href={graph.source} width={graph.width} height={graph.height}/>
+      <rect x={x} y={y} width={width} height={height} fill="none" stroke="#20618b" strokeDasharray="5 3" vectorEffect="non-scaling-stroke"/>
+    </svg>
+    <label>Annotation text<textarea rows={4} required maxLength={360} autoFocus value={text} onChange={event => setText(event.target.value)}/></label>
+    <label>Annotation type<select value={kind} onChange={event => setKind(event.target.value as Annotation['kind'])}><option value="note">Note</option><option value="lane">Section heading</option></select></label>
+    <div className="modal-actions"><button type="button" className="button danger" onClick={remove}>Remove annotation</button><button type="submit" className="button primary">Save annotation</button></div>
+  </form>
 }
 
 export function NodeEditor({ graph, node, save, remove }: {

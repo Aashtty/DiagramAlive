@@ -1,32 +1,39 @@
 # Recognition evaluation
 
-The evaluation corpus contains **60 generated flowcharts** with labeled nodes, arrows, and branch text. The 40 development cases guided detector changes. The 20 holdout cases ran after those changes were complete. [Corpus with ground truth](../evaluation/corpus.zip) · [results by diagram](../evaluation/results.json)
+The original corpus contains **60 generated flowcharts** with labeled nodes, arrows, and branch text. The 40 development cases and 20 holdout cases are unchanged. The seven additional regression diagrams exercise unusual dimensions, annotations, and layouts. [Original corpus](../evaluation/corpus.zip) · [machine-readable results](../evaluation/results.json) · [extended case generator](../backend/complex_cases.py)
 
-## Results
+## Original corpus
 
-| Metric | Development (40) | Holdout (20) |
-| --- | ---: | ---: |
-| Node detection precision | 100.0% | 100.0% |
-| Node detection recall | 99.6% | 99.2% |
-| Node type accuracy on matched steps | 99.6% | 100.0% |
-| OCR word error rate | 10.8% | 6.0% |
-| Edge detection precision | 91.9% | 93.8% |
-| Edge detection recall | 91.1% | 94.6% |
-| Arrow direction accuracy on matched edges | 90.7% | 85.8% |
-| Arrow direction accuracy on resolved matched edges | 98.9% | 100.0% |
-| Branch-label accuracy | 79.7% | 87.5% |
-| Diagrams requiring correction or review | 75.0% | 55.0% |
-| Diagrams flagged by the recognizer | 67.5% | 50.0% |
-| Median recognition time per diagram | 0.382 s | 0.369 s |
+| Metric | Development (40) | Holdout (20) | Previous holdout |
+| --- | ---: | ---: | ---: |
+| Node detection precision | 100.0% | 100.0% | 100.0% |
+| Node detection recall | 100.0% | 100.0% | 99.2% |
+| Node type accuracy on matched steps | 98.8% | 99.2% | 100.0% |
+| OCR word error rate | 9.4% | 4.4% | 6.0% |
+| Edge detection precision | 90.7% | 91.2% | 93.8% |
+| Edge detection recall | 92.0% | 92.9% | 94.6% |
+| Arrow direction accuracy on matched edges | 88.3% | 92.3% | 85.8% |
+| Arrow direction accuracy on resolved matched edges | 98.4% | 99.0% | 100.0% |
+| Branch-label accuracy | 79.7% | 84.4% | 87.5% |
+| Diagrams requiring correction or review | 65.0% | 40.0% | 55.0% |
+| Diagrams flagged by the recognizer | 57.5% | 35.0% | 50.0% |
+| Median recognition time per diagram | 0.392 s | 0.367 s | 0.369 s |
 
-| Input condition | Development count | Holdout count | Holdout OCR word error | Holdout edge recall |
-| --- | ---: | ---: | ---: | ---: |
-| Digital | 6 | 4 | 0.0% | 100.0% |
-| Thin lines | 6 | 4 | 0.0% | 95.0% |
-| Rotated | 8 | 2 | 0.0% | 100.0% |
-| Simulated scan | 6 | 4 | 5.7% | 100.0% |
-| Blurred | 6 | 4 | 20.8% | 80.0% |
-| Missing heads | 8 | 2 | 8.3% | 91.7% |
+The current pipeline read more of the text correctly, established direction for more matching edges, and reduced the number of diagrams requiring review. Connection recall, precision, and branch-label accuracy declined on this original holdout.
+
+## Extended regression cases
+
+| Case | Image dimensions | Steps recovered | Directed connections recovered | Previous directed connections |
+| --- | --- | ---: | ---: | ---: |
+| Wide workflow | 5,940 × 520 | 28/28 | 27/27 | 0/27 |
+| Tall workflow | 505 × 6,120 | 39/39 | 38/38 | 0/38 |
+| Annotated branches | 1,380 × 1,150 | 6/6 | 6/6 | 3/6 |
+| Swimlanes | 1,380 × 1,160 | 4/4 | 3/3 | 3/3 |
+| Shared trunk | 1,050 × 970 | 5/5 | 5/5 | 4/5 |
+| Small raster | 244 × 284 | 3/3 | 2/2 | 1/2 |
+| Mixed symbols | 1,480 × 780 | 5/5 | 4/4 | 1/4 |
+
+The extended cases also matched all five planted annotation lines and headings, plus all four multiword branch phrases. These cases were used during development.
 
 ## Method
 
@@ -40,6 +47,6 @@ The generator varies five flowchart topologies, labels, system fonts, resolution
 
 ## Workflow verification
 
-Playwright tests cover two previously unseen uploads, including a branching graph with a missing arrowhead. The tests verify that a manual choice appears in JSON with its edit history, in the plain-text branch instructions, and in the offline HTML branch relationships. They also check that a saved edit survives reopening its guest project link.
+Playwright tests cover unseen raster uploads, WebP annotation editing and HTML export, and keyboard search and zoom on a wide original. The offline export is exercised with the browser disconnected. Backend tests cover dashed connectors, shared trunks, swimlanes, document and data-store symbols, and embedded PDF text.
 
-This corpus uses controlled synthetic inputs and simulated scans. Field accuracy on actual paper scans, timed human correction trials, and recruited keyboard and screen-reader usability studies remain unmeasured. [Accessibility test notes](accessibility.md)
+The generated corpus uses controlled synthetic inputs and simulated scans. Accuracy on actual paper scans, native screen-reader walkthroughs, and timed human correction trials remain unmeasured. [Accessibility test notes](accessibility.md)

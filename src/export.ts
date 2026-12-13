@@ -1,4 +1,4 @@
-import { connected, incoming, loopEdges, nodeById, ordered, outgoing, overview, typeName } from './model'
+import { connected, incoming, loopEdges, nodeById, ordered, outgoing, overview, symbolName, typeName } from './model'
 import type { Graph } from './model'
 
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -19,11 +19,19 @@ ${graph.edges.filter(edge => edge.geometry.length > 1).map(edge => {
 ${graph.nodes.map(node => {
   const { x, y, width: w, height: h } = node.box
   const label = escape(node.text)
-  const geometry = node.type === 'decision'
+  const geometry = node.outline?.length
+    ? `<polygon points="${node.outline.map(([px,py]) => `${x+px*w},${y+py*h}`).join(' ')}"/>`
+    : node.type === 'decision'
     ? `<polygon points="${x+w/2},${y} ${x+w},${y+h/2} ${x+w/2},${y+h} ${x},${y+h/2}"/>`
     : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${node.type === 'start' || node.type === 'end' ? h/2 : 5*unit}"/>`
-  const content = `<g fill="${node.type === 'decision' ? '#d9f5ef' : '#fff'}" stroke="#496461" stroke-width="${1.4*unit}"><title>${escape(typeName[node.type])}: ${label}</title>${geometry}<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dominant-baseline="central" fill="#152523" stroke="none" font-family="sans-serif" font-size="${Math.min(13*unit, h*.36, w*.78/Math.max(1,node.text.length*.54))}">${label}</text></g>`
+  const content = `<g fill="${node.type === 'decision' ? '#d9f5ef' : '#fff'}" stroke="#496461" stroke-width="${1.4*unit}"><title>${escape(node.symbol ? symbolName[node.symbol] : typeName[node.type])}: ${label}</title>${geometry}<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dominant-baseline="central" fill="#152523" stroke="none" font-family="sans-serif" font-size="${Math.min(13*unit, h*.36, w*.78/Math.max(1,node.text.length*.54))}">${label}</text></g>`
   return content
+}).join('')}
+${(graph.annotations || []).map(note => {
+  const { x,y,width,height }=note.box
+  const lines=note.text.split('\n')
+  const size=Math.max(4,Math.min(13*unit,height/Math.max(1.45,lines.length*1.35),width/Math.max(1,...lines.map(line=>line.length*.6))))
+  return `<g><title>${escape(note.text)}</title><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${3*unit}" fill="#e7f3fa" stroke="#3c688a" stroke-dasharray="4 3"/><text x="${x+4*unit}" y="${y+size}" fill="#20354a" font-family="sans-serif" font-size="${size}">${lines.map((line,index) => `<tspan x="${x+4*unit}" y="${y+size*(index*1.25+1)}">${escape(line)}</tspan>`).join('')}</text></g>`
 }).join('')}
 </svg>`
 }
@@ -34,12 +42,16 @@ export function plainText(graph: Graph) {
   const lines = [graph.title, graph.reviewed ? 'Reviewed' : 'Automatically reconstructed · review pending', overview(graph)]
   if (graph.description) lines.push(graph.description)
   for (const [index, node] of steps.entries()) {
-    lines.push('', `${index+1}. ${node.text} (${typeName[node.type]})`)
+    lines.push('', `${index+1}. ${node.text} (${node.symbol ? symbolName[node.symbol] : typeName[node.type]})`)
     for (const edge of incoming(graph,node.id)) lines.push(`   From ${nodeById(graph,edge.source)?.text || 'unknown source'}${edge.label ? ' (' + edge.label.text + ')' : ''}${connected(edge) ? '' : ' [unresolved]'}`)
     for (const edge of outgoing(graph, node.id)) {
       const target = nodeById(graph, edge.target)?.text || 'unknown target'
       lines.push(`   ${edge.label?.text ? edge.label.text + ' — ' : ''}${loops.has(edge.id) ? 'Returns to' : 'Go to'} ${target}${connected(edge) ? '' : ' [unresolved suggestion]'}`)
     }
+  }
+  if (graph.annotations?.length) {
+    lines.push('', 'Diagram annotations')
+    for (const note of graph.annotations) lines.push((note.kind === 'lane' ? 'Section heading — ' : 'Note — ') + note.text)
   }
   for (const edge of graph.edges.filter(edge => !edge.source)) lines.push(`Unresolved connection from an unknown source to ${nodeById(graph,edge.target)?.text || 'an unknown target'}.`)
   return lines.join('\n') + '\n'
@@ -65,7 +77,8 @@ export function htmlExport(graph: Graph) {
 <main><section aria-labelledby="chart"><h2 id="chart">Flowchart</h2>${makeSvg(graph)}</section>
 <section aria-labelledby="outline"><h2 id="outline" tabindex="-1">Process outline</h2><label for="search">Find a step</label> <input type="search" id="search" placeholder="Search steps"><p id="search-status" role="status"></p>
 <p>Use Tab to reach links and Enter to follow a connection. With a step heading focused, use Up or Down to move through the outline.</p>
-<ol>${steps.map((node, index) => `<li><article id="step-${index}"><h3 tabindex="-1">${escape(node.text)}</h3><p>${typeName[node.type]}</p><h4>Incoming</h4>${relationship(node.id,'incoming')}<h4>${node.type === 'decision' ? 'Branch choices' : 'Outgoing'}</h4>${relationship(node.id,'outgoing')}</article></li>`).join('')}</ol>
+<ol>${steps.map((node, index) => `<li><article id="step-${index}"><h3 tabindex="-1">${escape(node.text)}</h3><p>${node.symbol ? symbolName[node.symbol] : typeName[node.type]}</p><h4>Incoming</h4>${relationship(node.id,'incoming')}<h4>${node.type === 'decision' ? 'Branch choices' : 'Outgoing'}</h4>${relationship(node.id,'outgoing')}</article></li>`).join('')}</ol>
+${graph.annotations?.length ? `<h3>Diagram annotations</h3><ul>${graph.annotations.map(note => `<li><strong>${note.kind === 'lane' ? 'Section heading' : 'Note'}</strong> — ${escape(note.text).replaceAll('\n','<br>')}</li>`).join('')}</ul>` : ''}
 ${graph.edges.some(edge => !edge.source) ? `<h3>Connections needing a source</h3><ul>${graph.edges.filter(edge => !edge.source).map(edge => `<li>Unknown source to ${link(edge.target)}</li>`).join('')}</ul>` : ''}</section></main>
 <script>
 const search=document.getElementById('search'), items=[...document.querySelectorAll('article')], status=document.getElementById('search-status');

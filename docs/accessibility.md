@@ -11,6 +11,7 @@
 | Export | The offline HTML test searches for a step, follows a corrected branch link, moves focus to its heading, and reads the next step in reading order. |
 | Automated accessibility | axe-core runs against the mobile outline in both themes and against the standalone HTML after loading it offline. |
 | Reduced motion | Browser workflows run with reduced motion enabled. Route highlights still appear and route updates have text equivalents. |
+| Notes and dense diagrams | Notes can be reviewed and edited via named controls. A browser test checks that the note survives export. A wide upload test checks keyboard search, automatic step magnification, and horizontal scrolling in the source viewer. |
 | Mobile layout | A 390-pixel viewport shows the semantic outline without horizontal page overflow. |
 
 ## Screen-reader walkthrough
