@@ -2,7 +2,7 @@
 
 **0:00–0:20 · Open the sample**
 
-Open DiagramAlive. Say “DiagramAlive turns a diagram you can only see into a process you can actually explore.” Select **Is it urgent?** to show the same step highlighted on the source and on the reconstruction. Point out the dashed No connection and the review count.
+Open the DiagramAlive homepage and choose **Try a sample**. Say “DiagramAlive turns a diagram you can only see into a process you can actually explore.” Select **Is it urgent?** to show the same step highlighted on the source and on the reconstruction. Point out the dashed No connection and the review count.
 
 **0:20–0:45 · Resolve uncertainty**
 

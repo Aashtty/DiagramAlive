@@ -6,6 +6,7 @@ import {
   Search, Sparkles, Sun, Undo2, Upload, X,
 } from 'lucide-react'
 import { Canvas, GraphDrawing } from './GraphView'
+import Landing from './Landing'
 import { createJob, getJob, keepProject, saveGraph, stages, storeArtifact } from './api'
 import type { Job } from './api'
 import { download, formats } from './export'
@@ -22,6 +23,17 @@ import { AnnotationEditor, BranchButton, EdgeEditor, EmptyInspector, Modal, Node
 
 const samples = sampleData as unknown as Sample[]
 const first = samples[0]
+const emptyGraph: Graph = {
+  title: '', source: '', width: 1, height: 1, nodes: [], edges: [],
+  observations: [], notices: [], confirmed: [], reviewed: false,
+}
+function sampleAt(search: string) {
+  const id = new URLSearchParams(search).get('sample')
+  return samples.find(sample => sample.id === id) ?? null
+}
+function projectSearch(sample: Sample | null, id?: string) {
+  return sample ? '?sample=' + encodeURIComponent(sample.id) : id ? '?project=' + encodeURIComponent(id) : '?workspace=draft'
+}
 const noEdges: Edge[] = []
 const certain = { score: 1, reason: 'Confirmed by a reviewer' }
 const edited = { kind: 'edited', evidence: 'Updated in the review workspace' } as const
@@ -32,11 +44,16 @@ type History = { past: Graph[]; graph: Graph; future: Graph[] }
 const editEntry = (field: string, before: string, after: string) => ({ at: new Date().toISOString(), field, before, after })
 
 export default function App() {
-  const [history, setHistory] = useState<History>({ past: [], graph: first.graph, future: [] })
+  const [entry, setEntry] = useState(() => location.search)
+  const [sample, setSample] = useState<Sample | null>(() => sampleAt(entry))
+  const [workspaceSearch, setWorkspaceSearch] = useState(() => sample ? entry : '')
+  const [failedEntry, setFailedEntry] = useState('')
+  const [history, setHistory] = useState<History>(() => ({ past: [], graph: sample?.graph ?? emptyGraph, future: [] }))
   const { graph } = history
-  const [sample, setSample] = useState<Sample | null>(first)
+  const workspaceOpen = Boolean(entry && graph.source && entry === workspaceSearch)
+  const openingProject = !workspaceOpen && entry !== failedEntry && /^[a-f0-9]{32}$/.test(new URLSearchParams(entry).get('project') ?? '')
   const [theme, setTheme] = useState(() => localStorage.getItem('diagramalive-theme') === 'dark' ? 'dark' : 'light')
-  const [selected, setSelected] = useState<string | undefined>('urgent')
+  const [selected, setSelected] = useState<string | undefined>(() => sample?.graph.nodes.find(node => node.type === 'decision')?.id ?? sample?.graph.nodes[0]?.id)
   const [chosenEdge, setChosenEdge] = useState<string>()
   const [selectedNote, setSelectedNote] = useState<string>()
   const [view, setView] = useState<'diagram' | 'outline'>('diagram')
@@ -93,7 +110,12 @@ export default function App() {
   const sourceName = sample ? sample.graph.source.split('/').at(-1) || sample.title : loadedFilename || graph.title
   const filename = sourceName.length > 43 ? sourceName.slice(0,39) + '…' : sourceName
 
-  useLayoutEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('diagramalive-theme', theme) }, [theme])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('diagramalive-theme',theme)
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--page').trim()
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',color)
+  }, [theme])
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 4000)
@@ -108,14 +130,48 @@ export default function App() {
     }, 350)
     return () => clearTimeout(timer)
   }, [graph, history.past.length, history.future.length, jobId])
+  function go(search: string) {
+    if (search !== location.search || location.hash) window.history.pushState(null,'',location.pathname + search)
+    setEntry(search)
+    window.scrollTo(0,0)
+  }
+
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('project')
-    if (!id || !/^[a-f0-9]{32}$/.test(id)) return
-    getJob(id).then(result => {
-      if (!result.graph) throw new Error()
-      load(result.graph, null, id, result.filename)
-    }).catch(() => setToast('This project could not be opened. It may have expired.'))
+    const backOrForward = () => {
+      abort.current?.abort()
+      setProcessing(false)
+      setModal(undefined)
+      setEntry(location.search)
+    }
+    window.addEventListener('popstate',backOrForward)
+    return () => window.removeEventListener('popstate',backOrForward)
   }, [])
+
+  useEffect(() => {
+    if (!entry || entry === workspaceSearch) return
+    const requested = sampleAt(entry)
+    if (requested) {
+      load(requested.graph, requested, undefined, undefined, entry)
+      return
+    }
+    const id = new URLSearchParams(entry).get('project')
+    if (!id || !/^[a-f0-9]{32}$/.test(id)) return
+    const controller = new AbortController()
+    getJob(id,controller.signal).then(result => {
+      if (!result.graph) throw new Error()
+      if (!controller.signal.aborted) load(result.graph, null, id, result.filename, entry)
+    }).catch(() => {
+      if (controller.signal.aborted) return
+      setFailedEntry(entry)
+      setToast('This project could not be opened. It may have expired.')
+    })
+    return () => controller.abort()
+  }, [entry, workspaceSearch])
+
+  useEffect(() => {
+    document.title = workspaceOpen ? graph.title + ' — DiagramAlive' : 'DiagramAlive — Accessible flowcharts'
+  }, [workspaceOpen,graph.title])
+
   useEffect(() => {
     if (!route.length || lit >= route.length) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setLit(route.length); return }
@@ -123,7 +179,13 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [route, lit])
 
-  function load(next: Graph, fromSample: Sample | null, id?: string, name?: string) {
+  function load(next: Graph, fromSample: Sample | null, id?: string, name?: string, entryFromUrl?: string) {
+    const search = entryFromUrl ?? projectSearch(fromSample,id)
+    setWorkspaceSearch(search)
+    if (!entryFromUrl) {
+      go(search)
+      requestAnimationFrame(() => document.getElementById('workspace')?.focus({ preventScroll: true }))
+    }
     if (graph.source.startsWith('blob:') && graph.source !== next.source) URL.revokeObjectURL(graph.source)
     setHistory({ past: [], graph: next, future: [] })
     setSelected(next.nodes.find(node => node.type === 'decision')?.id || ordered(next)[0]?.id)
@@ -211,7 +273,7 @@ export default function App() {
     if (id) select(id, true)
   }
   function keyCommands(event: KeyboardEvent) {
-    if (modal || event.defaultPrevented || (event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return
+    if (!workspaceOpen || modal || event.defaultPrevented || (event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault(); undo(event.shiftKey); return
     }
@@ -403,25 +465,47 @@ export default function App() {
   }
 
   return <>
-    <a className="skip-link" href="#workspace">Skip to workspace</a>
-    <a className="skip-link secondary-skip" href="#reading-view" onClick={event => { event.preventDefault(); setView('outline'); requestAnimationFrame(() => document.getElementById('reading-view')?.focus()) }}>Skip to process outline</a>
-    <header className="app-header">
+    {workspaceOpen ? <>
+      <a className="skip-link" href="#workspace">Skip to workspace</a>
+      <a className="skip-link secondary-skip" href="#reading-view" onClick={event => { event.preventDefault(); setView('outline'); requestAnimationFrame(() => document.getElementById('reading-view')?.focus()) }}>Skip to process outline</a>
+    </> : <a className="skip-link" href="#home-content">Skip to content</a>}
+    <header className={'app-header' + (workspaceOpen ? '' : ' home-header')}>
       <div className="header-inner">
-        <a className="brand" href="/" aria-label="DiagramAlive home"><img src="/mark.svg" alt=""/><span>Diagram<span>Alive</span></span></a>
+        <a className="brand" href="/" aria-label="DiagramAlive home" onClick={event => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          go('')
+          if (workspaceOpen) requestAnimationFrame(() => document.getElementById('home-content')?.focus({ preventScroll: true }))
+        }}><img src="/mark.svg" alt=""/><span>Diagram<span>Alive</span></span></a>
         <nav aria-label="Main navigation">
-          <button className="nav-link active" aria-current="page" onClick={() => document.getElementById('workspace')?.focus()}><Layers3 size={16}/> Workspace</button>
-          <button className="nav-link" onClick={() => open('samples')}><BookOpen size={16}/> Samples</button>
+          {workspaceOpen ? <>
+            <button className="nav-link active" aria-current="page" onClick={() => document.getElementById('workspace')?.focus()}><Layers3 size={16}/> Workspace</button>
+            <button className="nav-link" onClick={() => open('samples')}><BookOpen size={16}/> Samples</button>
+          </> : <>
+            <a className="nav-link" href="#how-it-works">How it works</a>
+            <a className="nav-link" href="#accessibility">Accessibility</a>
+            {workspaceSearch && <button className="nav-link resume-workspace" onClick={() => {
+              go(workspaceSearch)
+              requestAnimationFrame(() => document.getElementById('workspace')?.focus({ preventScroll: true }))
+            }}>Resume workspace</button>}
+          </>}
         </nav>
         <div className="header-actions">
-          <button className="icon-button help-top" title="Keyboard help" aria-label="Keyboard help" onClick={() => open('help')}><CircleHelp size={19}/></button>
-          <button className="icon-button" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>{theme === 'light' ? <Moon size={18}/> : <Sun size={19}/>}</button>
+          {workspaceOpen && <button className="icon-button help-top" title="Keyboard help" aria-label="Keyboard help" onClick={() => open('help')}><CircleHelp size={19}/></button>}
+          <button className="icon-button theme-button" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>{theme === 'light' ? <Moon size={18}/> : <Sun size={19}/>}</button>
           <button className="button primary upload-button" onClick={() => open('upload')}><Upload size={16}/> <span>Upload diagram</span></button>
         </div>
       </div>
     </header>
-    <main id="workspace" className="workspace" tabIndex={-1}>
+    {!workspaceOpen && (openingProject
+      ? <main id="home-content" className="workspace project-loading" tabIndex={-1}><h1>Opening your diagram…</h1><p role="status">Loading the original and its reconstruction.</p></main>
+      : <Landing upload={() => open('upload')} demo={() => load(first.graph,first)}/>)}
+    {workspaceOpen && <main id="workspace" className="workspace" tabIndex={-1}>
       <section className="project-overview" aria-label="Diagram overview">
-      <div className="breadcrumbs"><button onClick={() => open('samples')}>Workspace</button><ChevronRight size={13}/><span>{sample ? 'Sample project' : 'Uploaded diagram'}</span></div>
+      <div className="breadcrumbs"><a href="/" onClick={event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault(); go('')
+      }}>Home</a><ChevronRight size={13}/><span>{sample ? 'Sample project' : 'Uploaded diagram'}</span></div>
       <div className="workspace-title">
         <div><div className="title-line"><h1>{graph.title}</h1>{sample && <span className="sample-pill">Sample</span>}</div>
           <p>{graph.description || 'Inspect, correct, and explore the flowchart from your original file.'}</p>
@@ -617,7 +701,7 @@ export default function App() {
         <button className="keyboard-help" onClick={() => open('help')}><Keyboard size={17}/> Keyboard shortcuts</button>
         <div className="keyboard-hints"><span><kbd><ArrowUp size={12}/></kbd> <kbd><ArrowDown size={12}/></kbd> Navigate steps</span><span><kbd>←</kbd> <kbd>→</kbd> Follow connections</span><span><kbd>/</kbd> Search</span></div>
       </footer>
-    </main>
+    </main>}
     {!expanded && <div className="sr-only" role="status" aria-live="polite">{announcement}</div>}
     {toast && <div className="toast"><span><Sparkles size={16}/></span>{toast}<button onClick={() => setToast('')} aria-label="Dismiss notification"><X size={16}/></button></div>}
     {modal === 'samples' && <Modal title="Sample library" close={close} wide>

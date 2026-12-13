@@ -6,9 +6,10 @@ import path from 'node:path'
 const require = createRequire(import.meta.url)
 const axe = require.resolve('axe-core/axe.min.js')
 const original = path.join(process.cwd(), 'tests', 'fixtures', 'equipment-inspection.png')
+const sampleWorkspace = '/?sample=support-ticket-triage'
 
 test('keyboard users can search, navigate branches and review the uncertain arrow', async ({ page }) => {
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Skip to workspace' })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -38,7 +39,7 @@ test('keyboard users can search, navigate branches and review the uncertain arro
 })
 
 test('links both canvases, traces routes, and shows the retry loop in the outline', async ({ page }) => {
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.getByRole('button', { name: 'Process, Receive support ticket' }).click()
   await expect(page.locator('.source-art .svg-node.selected title')).toHaveText('Receive support ticket')
   await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -55,7 +56,7 @@ test('links both canvases, traces routes, and shows the retry loop in the outlin
 })
 
 test('exported HTML works offline and preserves corrected relationships', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.getByRole('button', { name: '1 item to review' }).click()
   await page.getByRole('button', { name: 'Add to standard queue', exact: true }).click()
   await page.getByRole('button', { name: 'Mark reviewed', exact: true }).click()
@@ -111,7 +112,7 @@ test('recognizes an unseen diagram through the service and reopens the corrected
 
 test('mobile outline has no horizontal overflow and automated audit passes in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.getByRole('button', { name: 'Outline', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Process outline' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
@@ -161,7 +162,7 @@ test('an unseen branching upload can be corrected and exported as JSON, SVG, and
 })
 
 test('the browser accessibility tree exposes branch choices, loop destinations, and named review controls', async ({ page }) => {
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
@@ -230,7 +231,7 @@ test('focus and source zoom make a very wide flowchart navigable', async ({ page
 
 test('the reconstruction follows both themes and expands without losing its view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   const panel = page.locator('.graph-panel')
   const canvas = panel.locator('.graph-area')
   const palette = () => canvas.evaluate(element => ({
@@ -265,7 +266,7 @@ test('the reconstruction follows both themes and expands without losing its view
 
 test('fullscreen fallback remains keyboard dismissible', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(Element.prototype,'requestFullscreen',{ value: undefined }))
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   await page.getByRole('button', { name: 'Fullscreen reconstruction' }).click()
   await expect(page.getByRole('dialog', { name: 'Reconstruction' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -275,7 +276,7 @@ test('fullscreen fallback remains keyboard dismissible', async ({ page }) => {
 
 test('resizing and switching to the outline preserve the focused drawing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await page.goto(sampleWorkspace)
   const drawing = page.getByRole('group', { name: 'Interactive flowchart' })
   await page.getByRole('button', { name: 'Process, Escalate to on-call' }).click()
   await page.getByRole('button', { name: 'Focus selected step' }).click()
@@ -326,3 +327,56 @@ for (const [fixture, expected, count] of [
     }
   })
 }
+
+
+test('the homepage explains the product and opens a sample only on request', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Every flowchart, easier to follow.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Support ticket triage' })).toHaveCount(0)
+  await page.getByRole('link',{ name: 'How it works' }).click()
+  await expect(page.getByRole('heading',{ name: 'From image to interactive.' })).toBeInViewport()
+  const preview = page.getByRole('figure', { name: 'Preview of a flowchart reconstructed from an image' })
+  await preview.getByRole('button',{ name: 'Outline', exact: true }).click()
+  await expect(preview.getByRole('region',{ name: 'Example process outline' })).toContainText('Request changes')
+  await page.getByRole('button',{ name: 'Try a sample', exact: true }).click()
+  await expect(page.getByRole('heading',{ name: 'Support ticket triage', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\?sample=support-ticket-triage/)
+  await page.goBack()
+  await expect(page.getByRole('heading',{ name: 'Every flowchart, easier to follow.' })).toBeVisible()
+  await page.getByRole('button',{ name: 'Resume workspace', exact: true }).click()
+  await expect(page.getByRole('heading',{ name: 'Support ticket triage', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading',{ name: 'Support ticket triage', exact: true })).toBeVisible()
+})
+
+test('the hero upload opens a real uploaded workspace and Home keeps it available', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button',{ name: 'Upload a flowchart', exact: true }).click()
+  await expect(page.getByRole('dialog',{ name: 'Upload a diagram' })).toBeVisible()
+  await page.getByLabel('Choose diagram file').setInputFiles(original)
+  await page.getByRole('button',{ name: 'Analyze diagram' }).click()
+  await expect(page.getByRole('heading',{ name: 'equipment inspection', exact: true })).toBeVisible({ timeout: 30000 })
+  await expect(page).toHaveURL(/\?project=[0-9a-f]{32}$/)
+  await page.getByRole('link',{ name: 'DiagramAlive home', exact: true }).click()
+  await expect(page.getByRole('heading',{ name: 'Every flowchart, easier to follow.' })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 600 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button',{ name: 'Resume workspace', exact: true }).click()
+  await expect(page.getByRole('heading',{ name: 'equipment inspection', exact: true })).toBeVisible()
+})
+
+test('the homepage remains readable without horizontal overflow in either theme', async ({ page }) => {
+  await page.goto('/')
+  for (const [width,height] of [[1440,900],[1024,768],[768,860],[700,720],[390,844],[320,600]]) {
+    await page.setViewportSize({ width,height })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect(page.getByRole('button',{name:'Upload a flowchart',exact:true})).toBeVisible()
+  }
+  await page.addScriptTag({ path: axe })
+  for (const next of ['dark','light']) {
+    const audit = await page.evaluate(async () => (window as any).axe.run())
+    expect(audit.violations.map((violation: any) => ({ id: violation.id, nodes: violation.nodes.map((node: any) => node.target) }))).toEqual([])
+    await page.getByRole('button',{ name: 'Switch to '+next+' theme' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme',next)
+  }
+})
