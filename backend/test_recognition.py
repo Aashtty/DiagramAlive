@@ -5,7 +5,7 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
-from backend.complex_cases import CASES
+from backend.complex_cases import CASES, Chart
 from backend.recognition import InputError, analyze, attach_words, decode, find_shapes, prepare, read_words
 from backend.sample_data import OUT
 
@@ -144,6 +144,59 @@ class ComplexRecognitionTests(unittest.TestCase):
         self.assertIn("Archive SC-094",{node["text"] for node in graph["nodes"]})
         self.assertTrue(any(word["text"]=="SC-094" and word["provenance"]["kind"]=="observed" for word in graph["observations"]))
         self.assertTrue(any("retain binder alpha" in entry["text"] for entry in graph["annotations"]))
+
+
+class StyledRecognitionTests(unittest.TestCase):
+    @staticmethod
+    def links(graph):
+        text = {node["id"]: node["text"] for node in graph["nodes"]}
+        return {(text[edge["source"]],text[edge["target"]]):edge.get("label",{}).get("text","")
+                for edge in graph["edges"] if edge["direction"]=="forward"}
+
+    def test_filled_and_outlined_steps_keep_lane_headers_and_branch_badges(self):
+        chart = Chart((900,600),line=1,letters=20)
+        chart.draw.rectangle((20,24,880,578),outline="#878787")
+        chart.draw.line((20,59,880,59),fill="#878787")
+        chart.draw.line((450,24,450,578),fill="#878787")
+        for x,heading in ((235,"Operations"),(665,"Quality")):
+            chart.draw.text((x,42),heading,font=chart.font,fill="#222222",anchor="mm")
+        chart.edge_ink = "#777777"
+        chart.arrow("Start","Ready?",[(235,125),(235,172)])
+        chart.arrow("Ready?","YES",[(305,205),(393,205)])
+        chart.arrow("YES","Release batch",[(437,205),(569,205)])
+        chart.arrow("Ready?","NO",[(235,238),(235,293)])
+        chart.arrow("NO","Inspect batch",[(235,337),(235,381)])
+        chart.step("Start",235,105,120,40,"terminal","#fac6a7")
+        chart.step("Ready?",235,205,140,66,"decision","#d3ec9a")
+        chart.step("YES",415,205,44,44,"reference","#d6ebaa")
+        chart.step("NO",235,315,44,44,"reference","#c9c9c9")
+        chart.draw.rectangle((569,178,761,232),fill="#268450")
+        chart.draw.text((665,205),"Release batch",font=chart.font,fill="#ffffff",anchor="mm")
+        chart.step("Inspect batch",235,410,190,58)
+        payload = io.BytesIO()
+        chart.image.save(payload,"WEBP",quality=78)
+        graph = analyze(decode(payload.getvalue(),"production.webp"),"Production lanes","")
+        self.assertEqual({node["text"] for node in graph["nodes"]},
+                         {"Start","Ready?","Release batch","Inspect batch"})
+        self.assertEqual({note["text"] for note in graph["annotations"] if note["kind"]=="lane"},
+                         {"Operations","Quality"})
+        self.assertEqual(self.links(graph),{
+            ("Start","Ready?"):"", ("Ready?","Release batch"):"YES", ("Ready?","Inspect batch"):"NO",
+        })
+
+    def test_hairline_crossing_does_not_attach_unrelated_arrows(self):
+        chart = Chart((960,640),line=1,letters=19)
+        chart.edge_ink = "#626262"
+        chart.arrow("Parts ready?","Send parts",[(240,315),(728,315)])
+        chart.arrow("Plan work","Log shifts",[(478,120),(478,490)])
+        hexagon = [(54,315),(85,289),(209,289),(240,315),(209,341),(85,341)]
+        chart.draw.polygon(hexagon,fill="#ffffff",outline="#222222",width=2)
+        chart.draw.text((147,315),"Parts ready?",font=chart.font,fill="#222222",anchor="mm")
+        chart.step("Send parts",810,315,164,52)
+        chart.step("Plan work",478,94,164,52)
+        chart.step("Log shifts",478,516,164,52)
+        graph = analyze(chart.image,"Crossing","")
+        self.assertEqual(self.links(graph),{("Parts ready?","Send parts"):"", ("Plan work","Log shifts"):""})
 
 
 if __name__ == "__main__":

@@ -272,6 +272,72 @@ def overlaps(box, other):
     return max(0,min(x+w,a+c)-max(x,a)) * max(0,min(y+h,b+d)-max(y,b))
 
 
+def filled_shapes(prepared):
+    """Segment colored interiors independently of the diagram's text and ink."""
+    height, width = prepared.gray.shape
+    saturation = cv2.cvtColor(prepared.image, cv2.COLOR_RGB2HSV)[:,:,1]
+    shapes = []
+    neutral = cv2.bitwise_and(cv2.inRange(prepared.gray, 165, 218),np.uint8(saturation<16)*255)
+    neutral = cv2.morphologyEx(neutral,cv2.MORPH_OPEN,np.ones((5,5),np.uint8))
+    for is_color,mask in ((True,np.uint8(saturation >= 24)*255),(False,neutral)):
+        if not is_color and len(shapes)<2:
+            break
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((5,5), np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in contours:
+            x,y,w,h = box = cv2.boundingRect(contour)
+            if w < 24 or h < 19 or w > width*.65 or h > height*.32:
+                continue
+            area = cv2.contourArea(contour)
+            hull = cv2.convexHull(contour)
+            coverage = cv2.contourArea(hull)/(w*h)
+            if coverage < .43 or area < .78*cv2.contourArea(hull) or area < 450:
+                continue
+            if any(overlaps(box, old.box) > .70*min(w*h,old.box[2]*old.box[3]) for old in shapes):
+                continue
+            if is_color and np.count_nonzero(saturation[y:y+h,x:x+w]>=24) < .76*area:
+                continue
+            perimeter = cv2.arcLength(hull, True)
+            corners = cv2.approxPolyDP(hull, .022*perimeter, True).reshape(-1,2)
+            middle_x = (corners[:,0] > x+w*.23) & (corners[:,0] < x+w*.77)
+            middle_y = (corners[:,1] > y+h*.23) & (corners[:,1] < y+h*.77)
+            if len(corners) == 4 and np.count_nonzero(middle_x | middle_y) >= 3:
+                kind, symbol = "decision", None
+            elif len(corners) >= 5 and .69 < w/h < 1.41 and coverage < .88 and min(w,h) < 65:
+                kind, symbol = "process", "reference"
+            elif len(corners) >= 5 and coverage < .94:
+                kind, symbol = "terminal", None
+            else:
+                kind, symbol = "process", None
+            # Neutral interiors are useful for small branch badges on a colored
+            # chart. Ignore similar gray patches on the rest of the page.
+            if not is_color and symbol != "reference":
+                continue
+            shapes.append(Shape(hull, box, kind, .90, symbol))
+    return shapes if len(shapes) >= 2 else []
+
+
+def ordered_shapes(shapes):
+    band = max(10,min(22,statistics.median(shape.box[3] for shape in shapes)*.28)) if shapes else 16
+    return sorted(shapes,key=lambda shape:(round(center(shape.box)[1]/band),center(shape.box)[0]))[:MAX_NODES]
+
+
+def combine_shapes(filled, outlined, words, lanes):
+    """Retain outlined steps when the same canvas also uses filled ones."""
+    shapes = list(filled)
+    for shape in outlined:
+        x,y,w,h = shape.box
+        if shape.type in ("frame","lane") or any(point_near_box(center(shape.box),lane.box,0) for lane in lanes):
+            continue
+        if any(overlaps(shape.box,other.box)>.45*min(w*h,other.box[2]*other.box[3]) for other in shapes):
+            continue
+        text = [word for word in words if word["score"]>=.78 and word["box"][2]<w*.92 and word["box"][3]<h*.60
+                and cv2.pointPolygonTest(shape.contour,center(word["box"]),False)>0]
+        if len(text)>=2 or any(word["score"]>=.92 and len(word["text"])>=3 for word in text):
+            shapes.append(shape)
+    return ordered_shapes(shapes)
+
+
 def detailed_symbol(contour, box, ink):
     x,y,w,h=box
     if w/h<1.25 or min(w,h)<32:
@@ -297,7 +363,18 @@ def detailed_symbol(contour, box, ink):
     return None
 
 
-def find_shapes(prepared, words=()):
+def hexagonal_decision(contour, box):
+    x,y,w,h = box
+    if w<2.8*h:
+        return False
+    vertices = cv2.approxPolyDP(contour,.009*cv2.arcLength(contour,True),True).reshape(-1,2)
+    if len(vertices)!=6 or not cv2.isContourConvex(vertices):
+        return False
+    left,right=min(vertices,key=lambda p:p[0]),max(vertices,key=lambda p:p[0])
+    return all(h*.34 < point[1]-y < h*.66 for point in (left,right))
+
+
+def find_shapes(prepared, words=(), precise=False):
     ink = prepared.ink
     height,width = ink.shape
     dense = max(height,width)>2000 or max(height,width)>2.7*min(height,width)
@@ -306,7 +383,9 @@ def find_shapes(prepared, words=()):
     shapes = []
     for contour in sorted(contours,key=cv2.contourArea,reverse=True):
         x,y,w,h = cv2.boundingRect(contour)
-        if w < (23 if dense else max(32,min(51,width*.036))) or h < (16 if dense else max(19,min(34,height*.026))):
+        minimum_width = 23 if dense else max(32,min(51,width*.036))
+        minimum_height = 16 if dense else max(19,min(34,height*.026))
+        if w < (min(27,minimum_width) if precise else minimum_width) or h < minimum_height:
             continue
         if w > .97*width or h > .94*height or cv2.contourArea(contour) > width*height*.76:
             continue
@@ -325,6 +404,8 @@ def find_shapes(prepared, words=()):
             kind,confidence="frame",.86
         elif .39 <= coverage < .66 and len(corners)==4 and convex and midpoints>=3:
             kind,confidence = "decision",.93
+        elif precise and hexagonal_decision(contour,(x,y,w,h)):
+            kind,confidence = "decision",.86
         elif .77 <= coverage < .98 and len(corners)==4 and convex and w/h>1.2:
             top,bottom = sorted(corners,key=lambda point:point[1])[:2],sorted(corners,key=lambda point:point[1])[2:]
             shift = (min(point[0] for point in top)-min(point[0] for point in bottom))/w
@@ -334,7 +415,7 @@ def find_shapes(prepared, words=()):
                 symbol="data"
         elif coverage > .65 and 4 <= len(corners) <= 15 and convex:
             if .68 < w/h < 1.35 and len(corners)>=6 and coverage<.87:
-                kind,confidence,symbol = "process",.78,"reference"
+                kind,confidence,symbol = ("terminal" if precise else "process"),.78,"reference"
             else:
                 ellipse = len(corners)>=6 and coverage<.96 and w/h>1.20
                 kind,confidence = ("terminal", .86) if ellipse else ("process",.92 if coverage>.88 else .76)
@@ -360,7 +441,7 @@ def find_shapes(prepared, words=()):
         # Narrow symbols can be smaller than neighboring rectangles, but avoid
         # turning a single OCR glyph into a step.
         small=min(w,h)<26 or (w<54 and h<42)
-        if small and words:
+        if small and words and not (precise and symbol=="reference"):
             contains_word=any(point_near_box(center(word["box"]),box,0) and word["score"]>=.47
                               and word["box"][2]<w*.95 and word["box"][3]<h*.82 for word in words)
             if not contains_word:
@@ -404,11 +485,75 @@ def find_shapes(prepared, words=()):
     shapes=[shape for shape in shapes if shape.type!="frame" and not any(other.type not in ("lane","frame") and other is not shape
             and overlaps(other.box,shape.box)>=.96*shape.box[2]*shape.box[3]
             and other.box[2]*other.box[3]>2.4*shape.box[2]*shape.box[3] for other in shapes)]
-    band = max(10,min(22,statistics.median(shape.box[3] for shape in shapes)*.28)) if shapes else 16
-    return sorted(shapes,key=lambda shape:(round(center(shape.box)[1]/band),center(shape.box)[0]))[:MAX_NODES]
+    return ordered_shapes(shapes)
 
 
-def attach_words(prepared, words, shapes):
+def read_shape_text(gray, shape, refine=False):
+    x,y,w,h = shape.box
+    local = shape.contour - np.array((x,y), dtype=shape.contour.dtype)
+    interior = np.zeros((h,w), np.uint8)
+    cv2.drawContours(interior, [local], -1, 255, cv2.FILLED)
+    inset = max(4, round(min(w,h)*.045))
+    interior = cv2.erode(interior, np.ones((2*inset+1,)*2,np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0)
+    crop = gray[y:y+h,x:x+w]
+    pixels = crop[interior>0]
+    if not pixels.size:
+        return [], 0
+    low,background,high = np.quantile(pixels,(.03,.50,.97))
+    direction = 1 if background-low >= (high-background)*1.04 else -1
+    contrast = (background-crop.astype(np.float32))*direction
+    significant = contrast[(contrast>12) & (interior>0)]
+    if len(significant) < 9:
+        return [], 0
+    ceiling = max(40, np.quantile(significant,.82))
+    letters = 255-np.uint8(np.clip(contrast*230/ceiling,0,255))
+    contrast[interior==0] = 0
+    letters[interior==0] = 255
+
+    def read(source, top, zoom, mode, interpolation):
+        scaled = cv2.resize(source,None,fx=zoom,fy=zoom,interpolation=interpolation)
+        padded = cv2.copyMakeBorder(scaled,18,18,18,18,cv2.BORDER_CONSTANT,value=255)
+        words = tesseract(padded,mode)
+        for word in words:
+            a,b,c,d = word["box"]
+            word["box"] = (round(x+(a-18)/zoom),round(y+top+(b-18)/zoom),max(1,round(c/zoom)),max(1,round(d/zoom)))
+        return words
+
+    def score(words):
+        return statistics.mean(word["score"] for word in words) if words else 0
+
+    words = read(letters,0,3,7 if shape.symbol=="reference" else 6,cv2.INTER_CUBIC)
+    confidence = score(words)
+    if not refine or confidence>=.79:
+        return words,confidence
+    # Short letter strokes in compressed images can need different scaling
+    # from the rest of the same step. Retry each visible row independently.
+    peak = float(np.max(contrast))
+    counts = np.count_nonzero(contrast>max(16,peak*.27),axis=1)
+    bands = np.flatnonzero(np.diff(np.r_[False,counts>=max(2,counts.max()*.12),False])).reshape(-1,2)
+    spans = [(a,b) for a,b in bands if b-a>=4]
+    if not spans or len(spans)>5 or max(b-a for a,b in spans)>10:
+        return words,confidence
+    clearer = []
+    for a,b in spans:
+        top,bottom = max(0,a-1),min(h,b+1)
+        original = [word for word in words if y+a-1<=center(word["box"])[1]<=y+b+1]
+        patch = contrast[top:bottom]
+        cutoff = max(15,float(np.max(patch))*.14)
+        stronger = 255-np.uint8(np.clip((patch-cutoff)*240/max(32,ceiling-cutoff),0,255))
+        options = (original,read(letters[top:bottom],top,3,7,cv2.INTER_CUBIC),
+                   read(stronger,top,4,7,cv2.INTER_LANCZOS4))
+        best = max(options,key=score)
+        if score(best)>=.53:
+            clearer.extend(best)
+        elif original:
+            clearer.extend(original)
+    if clearer and score(clearer)>confidence:
+        return clearer,min(.74,score(clearer)) if len(text_rows(clearer))==len(spans) else min(.60,score(clearer))
+    return words,confidence
+
+
+def attach_words(prepared, words, shapes, precise=False, recovered=None):
     used = set()
     nodes = []
     attempts = 0
@@ -418,7 +563,8 @@ def attach_words(prepared, words, shapes):
         inside = []
         for word_index,word in enumerate(words):
             if word_index not in used and cv2.pointPolygonTest(shape.contour,center(word["box"]),False) >= 0:
-                inside.append(word)
+                if not precise or (word["box"][2]<=w and word["box"][3]<=h*.70):
+                    inside.append(word)
                 used.add(word_index)
         if any(word["score"]>=.76 for word in inside):
             inside=[word for word in inside if word["score"]>=.48 or
@@ -431,7 +577,16 @@ def attach_words(prepared, words, shapes):
             text,score = "Unreadable step",0
         kind = shape.type
         suspect = any(word["box"][3]>h*.57 or word["box"][2]>w*.86 or re.search(r"[^\s]<|>[^\s]",word["text"]) for row in inside for word in row)
-        if (kind=="terminal" or score<(.81 if shape.symbol else .71) or suspect or shape.type=="decision" and any(len(word["text"])==1 for row in inside for word in row)) and not any(word.get("native") for row in inside for word in row) and attempts<min(48,max(18,len(shapes)//2)):
+        if precise and attempts<150 and not any(word.get("native") for row in inside for word in row):
+            attempts+=1
+            alternative,alternative_score = read_shape_text(prepared.gray,shape,refine=attempts<=24)
+            if alternative and (alternative_score >= .48 or score < .48):
+                text, score = " ".join(join_words(row) for row in text_rows(alternative)), alternative_score
+                if recovered is not None:
+                    recovered.extend(alternative)
+            if score<.28:
+                text="Unreadable step"
+        elif (kind=="terminal" or score<(.81 if shape.symbol else .71) or suspect or shape.type=="decision" and any(len(word["text"])==1 for row in inside for word in row)) and not any(word.get("native") for row in inside for word in row) and attempts<min(48,max(18,len(shapes)//2)):
             attempts+=1
             interior=np.zeros((h,w),np.uint8)
             local=shape.contour-np.array((x,y),dtype=shape.contour.dtype)
@@ -468,9 +623,11 @@ def attach_words(prepared, words, shapes):
             elif re.fullmatch(r"end|finish|stop|done",text,re.I):
                 kind = "end"
         symbol_fields = {}
-        if shape.symbol:
+        if precise or shape.symbol:
             outline=cv2.approxPolyDP(shape.contour,max(1.,min(w,h)*.023),True).reshape(-1,2)
-            symbol_fields=dict(symbol=shape.symbol, outline=[[round((float(px)-x)/w,4),round((float(py)-y)/h,4)] for px,py in outline])
+            symbol_fields["outline"]=[[round((float(px)-x)/w,4),round((float(py)-y)/h,4)] for px,py in outline]
+            if shape.symbol:
+                symbol_fields["symbol"]=shape.symbol
         nodes.append(dict(id=f"n{index+1}", type=kind, text=text, box=box_record(shape.box),
                           confidence=certainty(shape.confidence if kind != "unknown" else .56,"Enclosed contour geometry"),
                           ocrConfidence=certainty(score,"Tesseract word confidence"), history=[],
@@ -547,19 +704,154 @@ def point_near_box(point, box, padding):
     return x-padding <= point[0] <= x+w+padding and y-padding <= point[1] <= y+h+padding
 
 
-def connector_mask(prepared, shapes, leftovers, frames=(), for_heads=False):
-    mask=prepared.ink.copy()
+def local_strokes(gray):
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (11,11))
+    operation = cv2.MORPH_TOPHAT if np.median(gray)<105 else cv2.MORPH_BLACKHAT
+    return cv2.morphologyEx(gray, operation, kernel)
+
+
+def continuous_strokes(strokes):
+    output = strokes.copy()
+    for horizontal in (True,False):
+        gap = (1,9) if horizontal else (9,1)
+        length = (1,21) if horizontal else (21,1)
+        closed = cv2.morphologyEx(strokes,cv2.MORPH_CLOSE,np.ones(gap,np.uint8))
+        straight = cv2.morphologyEx(closed,cv2.MORPH_OPEN,np.ones(length,np.uint8))
+        output = cv2.bitwise_or(output,straight)
+    return output
+
+
+def align_crossings(skeleton, mask):
+    horizontal = cv2.erode(mask,np.ones((1,15),np.uint8))
+    vertical = cv2.erode(mask,np.ones((15,1),np.uint8))
+    crossings = cv2.bitwise_and(horizontal,vertical)
+    contours = cv2.findContours(crossings,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[0]
+    for contour in contours:
+        x,y,w,h = cv2.boundingRect(contour)
+        if max(w,h)>8:
+            continue
+        cx,cy = x+w//2,y+h//2
+        if not (6<=cx<skeleton.shape[1]-6 and 6<=cy<skeleton.shape[0]-6):
+            continue
+        arms = ((skeleton[cy-6,cx-3:cx+4],(0,-1)), (skeleton[cy+6,cx-3:cx+4],(0,1)),
+                (skeleton[cy-3:cy+4,cx-6],(-1,0)), (skeleton[cy-3:cy+4,cx+6],(1,0)))
+        offsets = [np.flatnonzero(pixels) for pixels,_ in arms]
+        if not all(len(offset) for offset in offsets):
+            continue
+        skeleton[cy-5:cy+6,cx-5:cx+6] = 0
+        for offset,(_,direction) in zip(offsets,arms):
+            dx,dy = direction
+            shift = min(offset,key=lambda value:abs(value-3))-3
+            joint = (cx+dx*4,cy+dy*4)
+            tip = (cx+dx*6+abs(dy)*shift,cy+dy*6+abs(dx)*shift)
+            cv2.line(skeleton,(cx,cy),joint,255,1)
+            cv2.line(skeleton,joint,tip,255,1)
+
+
+def ruled_lanes(prepared, strokes):
+    height,width = strokes.shape
+    rows = cv2.morphologyEx(strokes,cv2.MORPH_OPEN,np.ones((1,round(width*.72)),np.uint8))
+    columns = cv2.morphologyEx(strokes,cv2.MORPH_OPEN,np.ones((round(height*.78),1),np.uint8))
+
+    def lines(mask, horizontal):
+        components = cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[0]
+        boxes = [cv2.boundingRect(contour) for contour in components]
+        if horizontal:
+            return sorted((y+h//2,x,x+w-1) for x,y,w,h in boxes if w>width*.72 and h<9)
+        return sorted((x+w//2,y,y+h-1) for x,y,w,h in boxes if h>height*.78 and w<9)
+
+    horizontal,vertical = lines(rows,True),lines(columns,False)
+    top = [row for row in horizontal if row[0]<height*.22]
+    if len(top) < 2 or len(vertical) < 3:
+        return [], []
+    upper,lower = top[0][0],top[1][0]
+    if not 17 < lower-upper < height*.13:
+        return [], []
+    boundaries = [x for x,y,end in vertical if y<=upper+8 and end>height*.78]
+    if len(boundaries)<3:
+        return [], []
+    frames = []
+    for left,right in zip(boundaries,boundaries[1:]):
+        box = (left,upper,right-left,lower-upper)
+        contour = np.array([[[left,upper]],[[right,upper]],[[right,lower]],[[left,lower]]],dtype=np.int32)
+        frames.append(Shape(contour,box,"lane",.93))
+    rules = [((left,y),(right,y)) for y,left,right in horizontal]
+    rules.extend(((x,top),(x,bottom)) for x,top,bottom in vertical)
+    return frames, rules
+
+
+def colored_headings(prepared, words):
+    height,width = prepared.gray.shape
+    saturation = cv2.cvtColor(prepared.image[:round(height*.17)],cv2.COLOR_RGB2HSV)[:,:,1]
+    covered = np.count_nonzero(saturation>=24,axis=1)>width*.68
+    bands = np.flatnonzero(np.diff(np.r_[False,covered,False])).reshape(-1,2)
+    for top,bottom in bands:
+        if bottom-top<14:
+            continue
+        phrases = text_groups([word for word in words if word["score"]>=.70 and top<=center(word["box"])[1]<=bottom])
+        if len(phrases)<2:
+            continue
+        frames = []
+        for phrase in phrases:
+            x,y,w,h = box = tight_box(phrase)
+            contour = np.array([[[x,y]],[[x+w,y]],[[x+w,y+h]],[[x,y+h]]],dtype=np.int32)
+            frames.append(Shape(contour,box,"lane",.86))
+        return frames
+    return []
+
+
+def exterior_labels(contrast, shapes, words):
+    """Recover small branch labels that sparse OCR confuses with nearby arrows."""
+    blocked = np.zeros_like(contrast)
+    for shape in shapes:
+        cv2.drawContours(blocked,[shape.contour],-1,255,cv2.FILLED)
+    blocked = cv2.dilate(blocked,np.ones((7,7),np.uint8))
+    zoom = min(2., 2700/max(contrast.shape))
+    recovered = list(words)
+    for threshold in (80,100):
+        ink = np.uint8(contrast>threshold)*255
+        continuous = continuous_strokes(ink)
+        rows = cv2.morphologyEx(continuous,cv2.MORPH_OPEN,np.ones((1,38),np.uint8))
+        columns = cv2.morphologyEx(continuous,cv2.MORPH_OPEN,np.ones((35,1),np.uint8))
+        lines = cv2.dilate(rows|columns,np.ones((3,3),np.uint8))
+        ink = cv2.subtract(ink,lines)
+        ink[blocked>0] = 0
+        canvas = cv2.resize(255-ink,None,fx=zoom,fy=zoom,interpolation=cv2.INTER_CUBIC)
+        for word in tesseract(canvas):
+            text = word["text"].strip(".,:;!?‘’'\"")
+            if word["score"]<.58 or not (BRANCH_WORD.fullmatch(text) or text.lower()=="return"):
+                continue
+            word.update(text=text,box=tuple(round(value/zoom) for value in word["box"]))
+            point = center(word["box"])
+            replacing = [old for old in recovered if point_near_box(point,old["box"],3)]
+            if any(BRANCH_WORD.fullmatch(old["text"]) and old["score"]>=word["score"] for old in replacing):
+                continue
+            recovered = [old for old in recovered if old not in replacing]
+            recovered.append(word)
+    return recovered
+
+
+def connector_mask(prepared, shapes, leftovers, frames=(), for_heads=False, strokes=None, rules=(), filled=False):
+    precise = strokes is not None
+    mask=(strokes if precise else prepared.ink).copy()
     stencil=np.zeros_like(mask)
     typical_height=statistics.median(shape.box[3] for shape in shapes) if shapes else 60
     scale=max(.59,min(min(mask.shape)/1050,typical_height/68,2.15))
     for shape in shapes:
         cv2.drawContours(stencil,[shape.contour],-1,255,cv2.FILLED)
-    size=max(5,round(12*scale)|1) if for_heads else max(9,round(15*scale)|1)
+    if precise:
+        size=1 if for_heads else (5 if filled else 9)
+    else:
+        size=max(5,round(12*scale)|1) if for_heads else max(9,round(15*scale)|1)
     stencil=cv2.dilate(stencil,np.ones((size,size),np.uint8))
     mask[stencil>0]=0
-    for frame in frames:
-        x,y,w,h=frame.box
-        cv2.rectangle(mask,(x,y),(x+w-1,y+h-1),0,max(7,round(11*scale)))
+    if precise:
+        for a,b in rules:
+            cv2.line(mask,a,b,0,5)
+    else:
+        for frame in frames:
+            x,y,w,h=frame.box
+            cv2.rectangle(mask,(x,y),(x+w-1,y+h-1),0,max(7,round(11*scale)))
     for line in text_groups(leftovers):
         if statistics.mean(word["score"] for word in line)<.43 or arrow_glyph(join_words(line)):
             continue
@@ -631,7 +923,7 @@ def bridge_gaps(mask, network, shapes, words, scale):
     return links
 
 
-def components(network):
+def components(network, minimum=11):
     todo=set(network)
     while todo:
         origin=todo.pop()
@@ -643,12 +935,13 @@ def components(network):
                     todo.remove(neighbor)
                     component.add(neighbor)
                     queue.append(neighbor)
-        if len(component)>=11:
+        if len(component)>=minimum:
             yield component
 
 
-def ports_for(component, shapes, padding):
+def ports_for(component, shapes, padding, endpoints_only=False):
     ports=[]
+    probes = [point for point in component if sum(1 for _ in adjacent(point,component))==1] if endpoints_only else component
     left=min(x for x,y in component)
     right=max(x for x,y in component)
     top=min(y for x,y in component)
@@ -657,18 +950,19 @@ def ports_for(component, shapes, padding):
         x,y,w,h=shape.box
         if x-padding>right or x+w+padding<left or y-padding>bottom or y+h+padding<top:
             continue
-        near={point:abs(cv2.pointPolygonTest(shape.contour,point,True)) for point in component
+        near={point:abs(cv2.pointPolygonTest(shape.contour,point,True)) for point in probes
               if point_near_box(point,shape.box,padding)}
         pool={point for point,error in near.items() if error < padding}
         while pool:
-            initial=pool.pop()
+            initial=min(pool,key=lambda point:(near[point],point)) if endpoints_only else next(iter(pool))
+            pool.remove(initial)
             cluster=[initial]
             for point in cluster:
                 for next_point in adjacent(point,component):
                     if next_point in pool:
                         pool.remove(next_point)
                         cluster.append(next_point)
-            if len(cluster)<2 and near[initial]>padding*.54:
+            if not endpoints_only and len(cluster)<2 and near[initial]>padding*.54:
                 continue
             best=min(cluster,key=lambda point:(near[point], point))
             if any(other[0]==index and distance(other[1],best)<padding*2 for other in ports):
@@ -677,7 +971,7 @@ def ports_for(component, shapes, padding):
     return ports
 
 
-def paths(component, point, goals):
+def paths(component, point, goals, straight_crossings=False):
     """Shortest skeleton paths with a turn penalty at junctions."""
     costs={(point,None):0.}
     trail={}
@@ -698,6 +992,11 @@ def paths(component, point, goals):
             found[current]=(cost,reverse[::-1])
             continue
         options=list(adjacent(current,component))
+        if straight_crossings and previous is not None and len(options)>=4:
+            incoming = vector(previous,current)
+            straight = max(options, key=lambda p:dot(incoming,vector(current,p)))
+            if dot(incoming,vector(current,straight))>.84:
+                options=[straight]
         for following in options:
             if following==previous:
                 continue
@@ -744,6 +1043,44 @@ def head_strength(raw_mask, point, interior, scale):
             if any(ink(along,sign*offset) for offset in (flare,flare+scale,flare+2*scale)):
                 votes[index]+=1
     return min(votes)
+
+
+def compact_head(mask, point, interior, shape):
+    """Measure a tiny arrow's shoulders relative to the nearby shaft."""
+    ux,uy = vector(interior,point)
+    if not (ux or uy):
+        return 0
+    x,y = point
+    if abs(ux)>.94:
+        ux,uy,y = math.copysign(1,ux),0,interior[1]
+    elif abs(uy)>.94:
+        ux,uy,x = 0,math.copysign(1,uy),interior[0]
+    origin = next(((x+k*ux,y+k*uy) for k in range(18)
+                   if cv2.pointPolygonTest(shape.contour,(x+k*ux,y+k*uy),False)>=0),None)
+    if origin is None:
+        origin=closest_boundary(point,shape)
+    if distance(origin,point)>18:
+        return 0
+    h,w = mask.shape
+
+    def ink(along,side):
+        x = round(origin[0]-along*ux-side*uy)
+        y = round(origin[1]-along*uy+side*ux)
+        return 0<=x<w and 0<=y<h and mask[y,x]>0
+
+    scores = []
+    for shift in (0,4,8):
+        if shift and (shift>distance(origin,point)+2 or sum(ink(shift+k,0) for k in (4,6,8))<2):
+            continue
+        shoulders = []
+        for direction in (-1,1):
+            baseline = sum(ink(shift+along,direction*2) for along in (14,17,20))
+            offset = 3 if baseline>=2 else 2
+            shoulders.append(sum(ink(shift+along,direction*offset) and
+                                 (ink(shift+along,0) or ink(shift+along,direction*(offset+1)))
+                                 for along in range(3,10)))
+        scores.append(max(min(shoulders),2 if min(shoulders)==1 and max(shoulders)>=3 else 0))
+    return max(scores,default=0)
 
 
 def on_segment(point, a, b):
@@ -794,21 +1131,25 @@ def route_penalty(path,scale):
     return corners * 32*scale
 
 
-def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
+def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,rules=(),filled=False):
     if not shapes:
         return [],words
-    mask,scale=connector_mask(prepared,shapes,words,frames)
-    head_ink=connector_mask(prepared,shapes,[],frames,for_heads=True)[0]
+    precise = strokes is not None
+    tracing=continuous_strokes(strokes) if precise and filled else strokes
+    mask,scale=connector_mask(prepared,shapes,words,frames,strokes=tracing,rules=rules,filled=filled)
+    head_ink=connector_mask(prepared,shapes,[],frames,for_heads=True,strokes=strokes,rules=rules)[0]
     skeleton=thin(cv2.morphologyEx(mask,cv2.MORPH_CLOSE,np.ones((3,3),np.uint8)))
+    if precise:
+        align_crossings(skeleton,mask)
     network=pixels(skeleton)
     bridges=bridge_gaps(skeleton,network,shapes,words,scale)
     if bridges:
         network=pixels(skeleton)
     edges=[]
     seen=set()
-    padding=max(13,round(21*scale))
-    for component in sorted(components(network),key=lambda points:min(points)):
-        ports=ports_for(component,shapes,padding)
+    padding=max(15,round(19*scale)) if precise else max(13,round(21*scale))
+    for component in sorted(components(network,5 if precise else 11),key=lambda points:min(points)):
+        ports=ports_for(component,shapes,padding,precise)
         if not ports:
             continue
         if len(ports)>56 or len(component)>75_000:
@@ -819,16 +1160,22 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
         points={point:index for index,point,_ in ports}
         pairings=[]
         for index,a,_ in ports:
-            for b,(cost,path) in paths(component,a,set(points)-{a}).items():
+            for b,(cost,path) in paths(component,a,set(points)-{a},precise).items():
                 other=points[b]
-                if len(path)<max(10,14*scale) or (index==other and len(path)<60*scale):
+                if len(path)<(5 if precise else max(10,14*scale)) or (index==other and (precise or len(path)<60*scale)):
                     continue
                 k=min(len(path)-1,max(6,round(20*scale)))
-                strength=head_strength(head_ink,b,path[-1-k],scale)
-                back=head_strength(head_ink,a,path[k],scale)
+                if precise:
+                    strength=compact_head(head_ink,b,path[-1-k],shapes[other])
+                    back=compact_head(head_ink,a,path[k],shapes[index])
+                else:
+                    strength=head_strength(head_ink,b,path[-1-k],scale)
+                    back=head_strength(head_ink,a,path[k],scale)
                 score=cost*.3 + max(0,cost-distance(a,b))*.42 + route_penalty(path,scale)*1.9
                 pairings.append((strength,back,score,index,other,path))
         headed=[item for item in pairings if item[0]>=2 and item[0]>=item[1]+(2 if item[1]>=2 else 1)]
+        if precise and len(ports)>2:
+            headed=[item for item in headed if item[1]<4]
         employed=set()
         strongest=defaultdict(int)
         for strength,_,_,_,_,path in headed:
@@ -845,8 +1192,19 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
             # arrowheaded branch. At crossings with several origins, keep
             # similar alternatives as review candidates.
             shared_fork=len(origins-destinations)==1 and port in origins-destinations and len(destinations)>1
-            for strength,back,cost,a,b,path in choices if shared_fork else choices[:1]:
+            routes = choices if shared_fork else choices[:1]
+            if precise and not shared_fork and choices[0][1]<=1:
+                first=choices[0][5]
+                trunk=min(18,len(first)//3)
+                routes += [option for option in choices[1:] if option[0]>=3 and option[1]<=1 and
+                           option[4]!=choices[0][4] and option[5][:trunk]==first[:trunk]]
+                shared_fork=len(routes)>1
+            for strength,back,cost,a,b,path in routes:
                 if (a,b) in seen:
+                    continue
+                if precise and (b,a) in seen and any(edge["source"]==nodes[b]["id"] and edge["target"]==nodes[a]["id"]
+                        and distance(path[0],edge["geometry"][-1])<padding*1.6
+                        and distance(path[-1],edge["geometry"][0])<padding*1.6 for edge in edges):
                     continue
                 ambiguous=(not shared_fork and len(choices)>1
                            and (choices[1][2]-12*choices[1][0])-(cost-12*strength)<max(16,cost*.14))
@@ -856,10 +1214,11 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
                     item["candidates"]=list(dict.fromkeys(nodes[choice[4]]["id"] for choice in choices if choice[4]!=b))[:3]
                 edges.append(item)
                 seen.add((a,b))
-                employed.update((a,b))
-        if not headed:
+                employed.update((path[0],path[-1]) if precise else (a,b))
+        if not headed or precise:
             for _,_,_,a,b,path in sorted(pairings,key=lambda item:(item[2],item[3],item[4])):
-                if (a,b) in seen or (b,a) in seen or a in employed or b in employed:
+                endpoints=(path[0],path[-1]) if precise else (a,b)
+                if (a,b) in seen or (b,a) in seen or any(endpoint in employed for endpoint in endpoints):
                     continue
                 if nodes[a]["type"]==nodes[b]["type"] and nodes[a]["type"] in ("start","end"):
                     continue
@@ -867,7 +1226,7 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
                     a,b,path=b,a,path[::-1]
                 edges.append(make_connector(f"e{len(edges)+1}",a,b,path,0,False,nodes,shapes,scale))
                 seen.add((a,b))
-                employed.update((a,b))
+                employed.update(endpoints)
         if len(ports)==1:
             a,point,_=ports[0]
             tips=[tip for tip in component if sum(1 for _ in adjacent(tip,component))==1 and distance(tip,point)>32*scale
@@ -883,7 +1242,7 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None):
                     item["candidates"]=[nodes[i]["id"] for d,i in near[:2] if d<max(100,250*scale)]
                     edges.append(item)
                     seen.add((a,None))
-    return label_edges(edges,nodes,words,scale)
+    return label_edges(edges,nodes,words,scale,precise)
 
 
 NOTE_PREFIX = re.compile(r"^(?:note|notes|legend|owner|sla|\*|⚠)(?:\s*[:.-]|$)",re.I)
@@ -937,21 +1296,25 @@ def tight_box(words):
     return (x,y,right-x,bottom-y)
 
 
-def label_edges(edges,nodes,words,scale):
+def label_edges(edges,nodes,words,scale,precise=False):
     node_kinds={node["id"]:node["type"] for node in nodes}
     assignments=[]
-    groups=text_groups(words)
+    groups=text_groups([word for word in words if word["score"]>=.43] if precise else words)
     for index,phrase in enumerate(groups):
         text=join_words(phrase)
+        if precise and BRANCH_WORD.fullmatch(text) and not (text.islower() or text.isupper()):
+            text=text.title()
         confidence=statistics.mean(word["score"] for word in phrase)
         if confidence<.40 or not re.search(r"[A-Za-z0-9]",text) or NOTE_PREFIX.match(text) or arrow_glyph(text):
             continue
-        if len(text)==1 and text.upper() not in ("Y","N") and not text.isdigit():
+        if len(text)==1 and text.upper() not in ("Y","N") and (precise or not text.isdigit()):
             continue
         box=tight_box(phrase)
         known=bool(BRANCH_WORD.fullmatch(text))
         for edge in edges:
             decision=node_kinds.get(edge["source"])=="decision"
+            if precise and not known and confidence<.74 and text.lower()!="return":
+                continue
             separation=point_distance(edge["geometry"],box)
             if separation>max(box[3]*(2.1 if decision else 1.0),(76 if decision else 27)*scale if known else 25*scale):
                 continue
@@ -971,6 +1334,38 @@ def label_edges(edges,nodes,words,scale):
                                provenance=provenance("inferred","Text grouped on the same line near the connector"))
         used.add(index)
     return edges,[word for index,phrase in enumerate(groups) if index not in used for word in phrase]
+
+
+def collapse_branch_badges(nodes, edges):
+    """Turn a labeled circle on a decision route into its connector label."""
+    by_id = {node["id"]:node for node in nodes}
+    removed = set()
+    for node in nodes:
+        if node.get("symbol")!="reference" or not BRANCH_WORD.fullmatch(node["text"]):
+            continue
+        badge = node["id"]
+        contacts = [edge for edge in edges if badge in (edge["source"],edge["target"])]
+        if len(contacts)!=2 or any(not edge["source"] or not edge["target"] for edge in contacts):
+            continue
+        incoming = next((edge for edge in contacts if edge["target"]==badge and
+                         by_id[edge["source"]]["type"]=="decision"),None)
+        if incoming is None:
+            continue
+        outgoing = contacts[1] if contacts[0] is incoming else contacts[0]
+        if outgoing["source"]!=badge or incoming["source"]==outgoing["target"]:
+            continue
+        label = dict(text=node["text"],box=node["box"],confidence=node["ocrConfidence"],
+                     provenance=provenance("detected","Branch text inside a connector marker"))
+        incoming.update(target=outgoing["target"],geometry=incoming["geometry"]+outgoing["geometry"],label=label)
+        if outgoing["uncertain"]:
+            incoming.update(direction="unknown",uncertain=True,
+                            confidence=certainty(.52,"Review the direction of the line after the branch marker."))
+        edges.remove(outgoing)
+        removed.add(badge)
+    for edge in edges:
+        if "candidates" in edge:
+            edge["candidates"] = [candidate for candidate in edge["candidates"] if candidate not in removed]
+    return [node for node in nodes if node["id"] not in removed], edges
 
 
 def extract_annotations(words, frames):
@@ -1065,6 +1460,7 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
     dense=max(image.size)>2450
     prepared=prepare(image,dense=dense)
     source_ready(prepared)
+    filled = filled_shapes(prepared)
     native=registered_document_words(image,prepared)
     words=read_words(prepared)
     if native:
@@ -1072,7 +1468,7 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
             overlaps(word["box"], item["box"]) >= .40 * min(word["box"][2]*word["box"][3], item["box"][2]*item["box"][3])
             for item in native)]
     good=lambda values:sum(word["score"]>.68 for word in values)
-    if not native and (len(words)<2 or good(words)<max(2,len(words)*.38)):
+    if not filled and not native and (len(words)<2 or good(words)<max(2,len(words)*.38)):
         def orientation_evidence(preview, tokens):
             shapes=find_shapes(preview)
             readable=sum(word["score"]>.72 and any(cv2.pointPolygonTest(shape.contour,center(word["box"]),False)>=0
@@ -1091,8 +1487,17 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
             _,prepared,words=max(alternatives,key=lambda result:result[0])
             source_ready(prepared)
     stage(1)
-    detected=find_shapes(prepared,words)
-    frames=[shape for shape in detected if shape.type=="lane"]
+    outlined=find_shapes(prepared,words)
+    fine_lines = bool(filled) or any(hexagonal_decision(shape.contour,shape.box) for shape in outlined)
+    contrast = local_strokes(prepared.gray) if fine_lines else None
+    strokes = cv2.threshold(contrast,21,255,cv2.THRESH_BINARY)[1] if fine_lines else None
+    lanes,rules = ruled_lanes(prepared, strokes) if filled else ([],[])
+    if filled and not lanes:
+        lanes=colored_headings(prepared,words)
+    detected = combine_shapes(filled,outlined,words,lanes) if filled else outlined
+    if fine_lines and not filled:
+        detected = find_shapes(prepared,words,precise=True)
+    frames=lanes+[shape for shape in detected if shape.type=="lane"]
     for shape in detected:
         if shape.type!="process" or shape.symbol:
             continue
@@ -1101,10 +1506,20 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
             shape.type="note"
             frames.append(shape)
     shapes=[shape for shape in detected if shape.type not in ("lane","note")]
-    nodes,leftovers=attach_words(prepared,words,shapes)
+    recovered=[]
+    nodes,leftovers=attach_words(prepared,words,shapes,fine_lines,recovered)
+    if fine_lines and not filled:
+        keep = [(shape,node) for shape,node in zip(shapes,nodes) if not (
+            shape.symbol=="document" and node["ocrConfidence"]["score"]<.44)]
+        shapes,nodes = map(list, zip(*keep)) if keep else ([],[])
+    if fine_lines:
+        leftovers=exterior_labels(contrast,shapes,leftovers)
+    headings = [word for word in leftovers if any(point_near_box(center(word["box"]),lane.box,0) for lane in lanes)]
+    leftovers = [word for word in leftovers if word not in headings]
     stage(2)
     warnings=[]
-    edges,isolated=connectors(prepared,shapes,nodes,leftovers,frames,warnings)
+    edges,isolated=connectors(prepared,shapes,nodes,leftovers,frames,warnings,strokes,rules,bool(filled))
+    isolated += headings
     if len(detected)>=MAX_NODES:
         warnings.append(notice("step-limit","Check a large flowchart",
                                "The detector reached its step limit for one image. Review the original for any omitted steps."))
@@ -1115,4 +1530,14 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
         if shape.type=="terminal" and node["type"] in ("start","unknown") and ins and not outs and not re.fullmatch(r"start|begin",node["text"],re.I):
             node.update(type="end",confidence=certainty(.76,"Rounded terminal with incoming connections and no confirmed exit"),
                         provenance=provenance("inferred","Terminal shape, OCR text, and confirmed connector direction"))
-    return build_graph(title,source,prepared,nodes,edges,words,isolated,frames,warnings)
+        if fine_lines and node["text"]=="Unreadable step" and node["type"] in ("start","end"):
+            node["text"] = node["type"].title()
+            node["provenance"] = provenance("inferred","Unlabeled terminal shape and its position in the flow")
+        if fine_lines and node["text"]=="Unreadable step" and shape.type=="decision" and sum(
+                edge["target"]==node["id"] for edge in edges)>1:
+            node.update(text="Merge",type="process")
+            node["provenance"] = provenance("inferred","Unlabeled diamond where incoming lines converge")
+    if filled:
+        nodes,edges=collapse_branch_badges(nodes,edges)
+    observations = leftovers + headings + recovered if fine_lines else words
+    return build_graph(title,source,prepared,nodes,edges,observations,isolated,frames,warnings)
