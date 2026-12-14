@@ -9,7 +9,9 @@ import re
 import statistics
 import subprocess
 from collections import defaultdict
+from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -23,6 +25,9 @@ Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 NEIGHBORS = ((1,0), (0,1), (-1,0), (0,-1), (1,1), (-1,1), (-1,-1), (1,-1))
 TERMINAL_START = re.compile(r"\b(start|begin|entry|initiate|resume)\b", re.I)
 TERMINAL_END = re.compile(r"\b(end|finish|complete|close|stop|exit|done|terminate)\b", re.I)
+use_native_ocr = ContextVar("use_native_ocr", default=False)
+TESSDATA = Path(__file__).resolve().parent / "tessdata"
+TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
 
 
 class InputError(ValueError):
@@ -188,18 +193,9 @@ def prepare(image, quarter_turn=0, dense=False):
 def tesseract(image, psm=11):
     if np.median(image) < 100:
         image = cv2.bitwise_not(image)
-    ok, payload = cv2.imencode(".png", image)
-    if not ok:
-        raise RuntimeError("The prepared image could not be read.")
-    try:
-        result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", str(psm), "tsv"],
-                                input=payload.tobytes(), capture_output=True, timeout=22, check=True)
-    except FileNotFoundError as error:
-        raise RuntimeError("Tesseract is missing. Install Tesseract with its English language data.") from error
-    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
-        raise RuntimeError("OCR could not finish. Try a clearer image or use manual editing.") from error
+    tsv = native_tsv(image, psm) if use_native_ocr.get() else cli_tsv(image, psm)
     words = []
-    for row in csv.DictReader(io.StringIO(result.stdout.decode(errors="replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
+    for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
         if row.get("level") != "5" or not row.get("text", "").strip():
             continue
         text = row["text"].strip()
@@ -212,6 +208,32 @@ def tesseract(image, psm=11):
             continue
         words.append(dict(text=text, box=box, score=confidence, line=tuple(row[key] for key in ("block_num","par_num","line_num"))))
     return words
+
+
+def native_tsv(image, psm):
+    from tesserocr import PyTessBaseAPI
+
+    height, width = image.shape
+    with PyTessBaseAPI(path=str(TESSDATA), lang="eng", psm=psm) as engine:
+        engine.SetImageBytes(image.tobytes(), width, height, 1, width)
+        if not engine.Recognize(timeout=22000):
+            raise RuntimeError("OCR could not finish. Try a clearer image or use manual editing.")
+        tsv = engine.GetTSVText(0)
+    return tsv if tsv.startswith("level\t") else TSV_HEADER + tsv
+
+
+def cli_tsv(image, psm):
+    ok, payload = cv2.imencode(".png", image)
+    if not ok:
+        raise RuntimeError("The prepared image could not be read.")
+    try:
+        result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", str(psm), "tsv"],
+                                input=payload.tobytes(), capture_output=True, timeout=22, check=True)
+    except FileNotFoundError as error:
+        raise RuntimeError("Tesseract is missing. Install Tesseract with its English language data.") from error
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        raise RuntimeError("OCR could not finish. Try a clearer image or use manual editing.") from error
+    return result.stdout.decode(errors="replace")
 
 
 def read_words(prepared, tile_large=True):

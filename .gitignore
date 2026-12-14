@@ -4,3 +4,7 @@ dist/
 __pycache__/
 playwright-report/
 test-results/
+.vercel/
+.vercel_python_packages/
+.env
+.env*.local

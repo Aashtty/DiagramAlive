@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { Canvas, GraphDrawing } from './GraphView'
 import Landing from './Landing'
-import { createJob, getJob, keepProject, saveGraph, stages, storeArtifact } from './api'
+import { createJob, getJob, keepProject, saveGraph, stages, startJob, storeArtifact } from './api'
 import type { Job } from './api'
 import { download, formats } from './export'
 import type { Format } from './export'
@@ -413,12 +413,15 @@ export default function App() {
     try {
       let result = await createJob(file, controller.signal)
       setJob(result)
+      let runError: Error | undefined
+      void startJob(result.id, controller.signal).catch(error => { runError = error })
       const deadline = Date.now() + 3 * 60_000
       while (result.status === 'pending' || result.status === 'running') {
         if (Date.now() >= deadline) throw new Error('Analysis timed out. You can retry or start with manual editing.')
         await new Promise(resolve => window.setTimeout(resolve, 425))
         result = await getJob(result.id, controller.signal)
         setJob(result)
+        if (runError && (result.status === 'pending' || result.status === 'running')) throw runError
       }
       if (result.status === 'error' || !result.graph) throw new Error(result.error || 'The diagram could not be analyzed.')
       load(result.graph, null, result.id, file.name)

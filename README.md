@@ -26,6 +26,15 @@ npm run build
 
 Open http://127.0.0.1:8000. The service uses loopback by default. Its settings include DIAGRAMALIVE_HOST, DIAGRAMALIVE_PORT, and DIAGRAMALIVE_DATA.
 
+## Deploy on Vercel
+
+1. Push the repository to GitHub and import it into Vercel. Use **Vite** as the framework preset and leave the root directory at the repository root. The build settings are in `vercel.json`.
+2. In **Storage**, create a **Private Blob** store and connect it to the project. Enable a production connection and a preview connection if you plan to test preview deployments. The connection supplies the Blob credentials to the functions.
+3. Add `CRON_SECRET` to the production environment. Generate a random value with `openssl rand -hex 32`. Vercel uses the secret to authenticate the daily cleanup of expired projects.
+4. Deploy or redeploy. Upload a diagram, then save it and reopen the project link to verify the backend.
+
+Vercel serves the frontend and runs the Python OCR and OpenCV pipeline. Files up to 30 MB upload directly to private Vercel Blob. The Vercel build includes the English Tesseract model, and Python uses the native Tesseract library. Temporary and saved projects become inaccessible after 24 hours and 30 days, respectively. The production cleanup job removes expired files daily.
+
 ## Use the workspace
 
 1. Start on the homepage and choose **Upload a flowchart**. The timeline shows OCR, shape detection, arrow tracing, and graph validation. Choose **Try a sample** for a demonstration without uploading.

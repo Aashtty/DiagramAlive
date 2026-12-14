@@ -108,7 +108,7 @@ def numeric(value):
     return type(value) in (int,float) and -100_000 <= value <= 100_000
 
 
-def validate_graph(value, meta, project):
+def validate_graph(value, meta, project_id):
     if not isinstance(value,dict) or not isinstance(value.get("title"),str) or len(value["title"])>240:
         raise InputError("The corrected graph title is invalid.")
     if not (numeric(value.get("width")) and numeric(value.get("height")) and value["width"]>0 and value["height"]>0):
@@ -150,7 +150,7 @@ def validate_graph(value, meta, project):
         if not isinstance(geometry,list) or any(not isinstance(point,list) or len(point)!=2 or not all(map(numeric,point)) for point in geometry):
             raise InputError("A connection is missing valid coordinates.")
         edge_ids.add(edge["id"])
-    value["source"] = meta.get("source",f"/api/jobs/{project.name}/image")
+    value["source"] = meta.get("source",f"/api/jobs/{project_id}/image")
     value["reviewed"] = value.get("reviewed") is True
     return value
 
@@ -207,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             raw = json.loads(self.body(GRAPH_LIMIT),parse_constant=lambda _value:None)
         except (ValueError,UnicodeError) as error:
             raise InputError("The corrected graph could not be read.") from error
-        return validate_graph(raw,meta,project)
+        return validate_graph(raw,meta,project.name)
 
     def project(self, path):
         match=JOB_PATTERN.fullmatch(path)
