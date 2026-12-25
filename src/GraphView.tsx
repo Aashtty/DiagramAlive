@@ -1,8 +1,8 @@
 import { useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointer } from 'react'
+import type { PointerEvent as ReactPointer, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Focus, LocateFixed, Minus, Network, Plus } from 'lucide-react'
-import { center, nodeById, symbolName, typeName } from './model'
+import { center, connected, displayPath, nodeById, symbolName, typeName } from './model'
 import type { Edge, Graph, Node, Point } from './model'
 
 export function shape(node: Node) {
@@ -12,13 +12,19 @@ export function shape(node: Node) {
   return <rect x={x} y={y} width={w} height={h} rx={node.type === 'start' || node.type === 'end' ? h/2 : 6} />
 }
 
-function labelPosition(edge: Edge): Point {
+function labelPosition(edge: Edge, points: Point[]): Point {
   const box = edge.label?.box
   if (box) return [box.x + box.width / 2, box.y + box.height / 2]
-  const index = Math.max(0, Math.floor((edge.geometry.length - 1) / 2))
-  const a = edge.geometry[index] || [0, 0]
-  const b = edge.geometry[index + 1] || a
-  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const lengths = points.slice(1).map((point,i) => Math.hypot(point[0]-points[i][0],point[1]-points[i][1]))
+  let remaining = lengths.reduce((sum,value) => sum+value,0)/2
+  for (const [index,length] of lengths.entries()) {
+    if (length && remaining <= length) {
+      const [a,b] = points.slice(index,index+2)
+      return [a[0]+(b[0]-a[0])*remaining/length,a[1]+(b[1]-a[1])*remaining/length]
+    }
+    remaining -= length
+  }
+  return points[0]
 }
 
 function textUnits(text: string) {
@@ -48,31 +54,52 @@ function nodeFont(node: Node, unit: number) {
   return Math.min(16.5*unit,node.box.height*.42,node.box.width*.25)
 }
 
-export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, route = [], lit = 0, overlay = false, matches, candidates, selectedNote, onNote, viewport, onFocusNode }: {
+type DrawingActions = {
+  onNode?: (id: string) => void; onEdge?: (id: string) => void; onEditNode?: (id: string) => void
+  onEditEdge?: (id: string) => void; onPlace?: (point: Point) => void
+}
+
+export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, onEditNode, onEditEdge, onPlace, route = [], lit = 0, overlay = false, matches, candidates, selectedNote, onNote, viewport, onFocusNode }: {
   graph: Graph; selected?: string; selectedEdge?: string; onNode?: (id: string) => void; onEdge?: (id: string) => void
   route?: Edge[]; lit?: number; overlay?: boolean; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void; viewport?: [number, number, number, number]; onFocusNode?: (id: string) => void
-}) {
+} & DrawingActions) {
   const marker = useId().replaceAll(':', '')
   const unit = drawingUnit(graph)
   const active = new Set(route.slice(0, lit).map(edge => edge.id))
   const currentNodes = new Set(route.slice(0, lit).flatMap(edge => [edge.source, edge.target]))
+  const bounds = viewport ?? [0, 0, graph.width, graph.height]
   return (
-    <svg className={overlay ? 'drawing overlay-drawing' : 'drawing'} viewBox={(viewport ?? [0, 0, graph.width, graph.height]).join(' ')} aria-label={overlay ? 'Detections on original image' : 'Interactive flowchart'} role={overlay ? undefined : "group"} aria-hidden={overlay || undefined}>
+    <svg className={'drawing' + (overlay ? ' overlay-drawing' : '') + (onPlace ? ' placing' : '')} viewBox={bounds.join(' ')} aria-label={overlay ? 'Detections on original image' : 'Interactive flowchart'} role={overlay ? undefined : "group"} aria-hidden={overlay || undefined}
+      onClick={onPlace ? event => {
+        const transform = event.currentTarget.getScreenCTM()
+        if (!transform) return
+        const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(transform.inverse())
+        onPlace([point.x,point.y])
+      } : undefined}>
       <defs>
-        {['normal', 'active', 'route', 'warning'].map(name => <marker key={name} id={marker + name} viewBox="0 0 9 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path className={`arrow-${name}`} d="M0 0 9 5 0 10z"/></marker>)}
+        {['normal', 'active', 'route'].map(name => <marker key={name} id={marker + name} viewBox="0 0 10 8" refX="10" refY="4" markerWidth="6" markerHeight="5" orient="auto"><path className={`arrow-${name}`} d="M0 0 10 4 0 8z"/></marker>)}
       </defs>
       {graph.edges.filter(edge => edge.geometry.length > 1).map(edge => {
         const color = edge.uncertain || edge.direction === 'unknown' ? 'warning' : active.has(edge.id) ? 'route'
           : selected === edge.source || selectedEdge === edge.id ? 'active' : 'normal'
-        const points = edge.geometry.map(point => point.join(',')).join(' ')
-        const [x, y] = labelPosition(edge)
+        const geometry = overlay ? edge.geometry : displayPath(edge.geometry,unit)
+        const points = geometry.map(point => point.join(',')).join(' ')
+        const [x, y] = labelPosition(edge,geometry)
         const text = edge.label?.text
         const labelSize = Math.min(13*unit,edge.label?.box ? Math.max(7*unit,edge.label.box.height*1.12) : Infinity)
         const badgeWidth = Math.max(28*unit, (text?.length || 0) * labelSize*.59 + 14*unit)
+        const caption = `${nodeById(graph,edge.source)?.text ?? 'Unknown source'} to ${nodeById(graph,edge.target)?.text ?? 'unknown destination'}`
         return <g key={edge.id} className={'svg-edge ' + color + (selectedEdge === edge.id ? ' edge-selected' : '')}
-          onClick={onEdge ? event => { event.stopPropagation(); onEdge(edge.id) } : undefined}>
-          <polyline className="wire-hit" points={points} fill="none" strokeWidth={17 * unit}/>
-          <polyline className="wire" pathLength={!overlay && color !== 'warning' ? 1 : undefined} points={points} fill="none" strokeWidth={(color === 'route' ? 3 : 1.7) * unit} markerEnd={!overlay && edge.direction === 'forward' ? `url(#${marker + color})` : undefined}/>
+          role={onEdge && !overlay && !onPlace ? 'button' : undefined} tabIndex={onEdge && !overlay && !onPlace ? 0 : undefined}
+          aria-label={onEdge && !overlay ? `Arrow from ${caption}${text ? ', ' + text : ''}${connected(edge) ? '' : ', needs review'}` : undefined}
+          onClick={onEdge && !onPlace ? event => { event.stopPropagation(); onEdge(edge.id) } : undefined}
+          onDoubleClick={onEditEdge && !onPlace ? event => { event.stopPropagation(); onEditEdge(edge.id) } : undefined}
+          onKeyDown={onEdge && !onPlace ? event => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); (onEditEdge ?? onEdge)(edge.id) }
+          } : undefined}>
+          <title>{caption}</title>
+          {onEdge && <polyline className="wire-hit" points={points} fill="none" strokeWidth="14" vectorEffect="non-scaling-stroke"/>}
+          <polyline className="wire" points={points} fill="none" strokeWidth={(color === 'route' ? 2.5 : 1.7) * unit} markerEnd={!overlay && connected(edge) ? `url(#${marker + color})` : undefined}/>
           {!overlay && text && <g className="wire-label">
             <rect x={x - badgeWidth/2} y={y - labelSize*.87} width={badgeWidth} height={labelSize*1.74} rx={5*unit}/>
             <text x={x} y={y + .2*unit} fontSize={labelSize} textAnchor="middle" dominantBaseline="central">{text}</text>
@@ -98,11 +125,12 @@ export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, ro
         }
         return <g key={node.id} className={`svg-node ${node.type} ${selected === node.id ? 'selected' : ''} ${currentNodes.has(node.id) ? 'on-route' : ''} ${candidates?.has(node.id) ? 'candidate' : ''}`}
           style={{ opacity: visible ? undefined : .27, '--shape-stroke': unit * 1.45 } as React.CSSProperties}
-          data-step-id={!overlay ? node.id : undefined} role={onNode && !overlay ? 'button' : undefined} tabIndex={onNode && !overlay ? 0 : undefined}
+          data-step-id={!overlay ? node.id : undefined} role={onNode && !overlay && !onPlace ? 'button' : undefined} tabIndex={onNode && !overlay && !onPlace ? 0 : undefined}
           aria-label={onNode ? `${node.symbol ? symbolName[node.symbol] : typeName[node.type]}, ${node.text}` : undefined}
           aria-pressed={onNode ? selected === node.id : undefined}
           onFocus={onFocusNode ? event => { if (event.currentTarget.matches(':focus-visible')) onFocusNode(node.id) } : undefined}
-          onClick={onNode ? event => { event.stopPropagation(); onNode(node.id) } : undefined}
+          onClick={onNode && !onPlace ? event => { event.stopPropagation(); onNode(node.id) } : undefined}
+          onDoubleClick={onEditNode && !onPlace ? event => { event.stopPropagation(); onEditNode(node.id) } : undefined}
           onKeyDown={onNode ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNode(node.id) } } : undefined}>
           <title>{node.text}</title>
           {shape(node)}
@@ -129,6 +157,7 @@ export function GraphDrawing({ graph, selected, selectedEdge, onNode, onEdge, ro
             <tspan key={index} x={x} y={y+size*(index*1.18+1)}>{line}</tspan>)}</text>}
         </g>
       })}
+      {onPlace && <rect className="placement-surface" x={bounds[0]} y={bounds[1]} width={bounds[2]} height={bounds[3]} fill="transparent"/>}
     </svg>
   )
 }
@@ -159,10 +188,10 @@ function drawingBounds(graph: Graph, edges?: Edge[]) {
   return { x: minX-padding,y: minY-padding,width: maxX-minX+padding*2,height: maxY-minY+padding*2 }
 }
 
-export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote, visible }: {
-  graph: Graph; selected?: string; selectedEdge?: string; onNode: (id: string) => void; onEdge: (id: string) => void
-  route: Edge[]; lit: number; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void; visible: boolean
-}) {
+export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, onEditNode, onEditEdge, onPlace, tools, route, lit, matches, candidates, selectedNote, onNote, visible }: {
+  graph: Graph; selected?: string; selectedEdge?: string
+  route: Edge[]; lit: number; matches?: Set<string>; candidates?: Set<string>; selectedNote?: string; onNote?: (id: string) => void; visible: boolean; tools: ReactNode
+} & DrawingActions) {
   const [camera, setCamera] = useState<{ zoom: number; center?: Point }>({ zoom: 1 })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [dragging, setDragging] = useState(false)
@@ -222,12 +251,12 @@ export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, route, l
     }
     if (previous.current !== selected) {
       previous.current = selected
-      focusStep(selected,false)
+      if (!selectedEdge) focusStep(selected,false)
     }
-  }, [fit,graph,route,selected,visible])
+  }, [fit,graph,route,selected,selectedEdge,visible])
 
   function start(event: ReactPointer<HTMLDivElement>) {
-    if (!scale || event.button !== 0 || !event.isPrimary || (event.target as Element).closest('.svg-node, .svg-edge, .svg-annotation, button')) return
+    if (onPlace || !scale || event.button !== 0 || !event.isPrimary || (event.target as Element).closest('.svg-node, .svg-edge, .svg-annotation, button')) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, center: point, scale }
     setDragging(true)
@@ -251,10 +280,11 @@ export function Canvas({ graph, selected, selectedEdge, onNode, onEdge, route, l
   }
 
   return <div className={'graph-area' + (dragging ? ' dragging' : '')}>
+    {tools}
     <div ref={stage} className="graph-stage" onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
-      <GraphDrawing {...{ graph, selected, selectedEdge, onNode, onEdge, route, lit, matches, candidates, selectedNote, onNote, viewport }}
+      <GraphDrawing {...{ graph, selected, selectedEdge, onNode, onEdge, onEditNode, onEditEdge, onPlace, route, lit, matches, candidates, selectedNote, onNote, viewport }}
         onFocusNode={id => focusStep(id,false)}/>
-      {!graph.nodes.length && <div className="empty-canvas"><Network size={27}/><strong>No steps yet</strong><span>Add a step from the inspector to start reconstructing the diagram.</span></div>}
+      {!graph.nodes.length && !onPlace && <div className="empty-canvas"><Network size={27}/><strong>No steps yet</strong><span>Select Add step to place the first step.</span></div>}
     </div>
     <div className="canvas-footer">
       <div className="graph-legend" aria-label="Canvas legend"><span><i/> Selected</span><span><i/> Needs review</span>{route.length>0 && <span><i/> Route</span>}</div>

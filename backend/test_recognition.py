@@ -96,6 +96,27 @@ class RecognitionTests(unittest.TestCase):
 
 
 class ComplexRecognitionTests(unittest.TestCase):
+    def test_compact_merge_and_fork_connects_feeds_to_both_outlets(self):
+        chart=Chart((1150,1450),line=3,letters=19)
+        for name,x,y in (("Feed A",255,170),("Feed B",895,170),("Outlet A",310,530),("Outlet B",840,530)):
+            chart.step(name,x,y,158,42)
+        for index in range(8):
+            chart.step(f"Batch {index+1}",195+(index%3)*370,820+(index//3)*155,158,42)
+        for source,x in (("Feed A",255),("Feed B",895)):
+            for target,end_x in (("Outlet A",310),("Outlet B",840)):
+                chart.arrow(source,target,[(x,191),(x,270),(575,270),(575,365),(end_x,365),(end_x,509)])
+
+        graph=analyze(chart.image,"Shared manifold","")
+        self.assertEqual(len(graph["nodes"]),len(chart.steps))
+        by_id={}
+        for node in graph["nodes"]:
+            box=node["box"]
+            x=box["x"]+box["width"]/2
+            y=box["y"]+box["height"]/2
+            by_id[node["id"]]=min(chart.steps,key=lambda label:(chart.steps[label][0]-x)**2+(chart.steps[label][1]-y)**2)
+        self.assertEqual({(by_id[edge["source"]],by_id[edge["target"]],edge["direction"]) for edge in graph["edges"]},
+                         {(source,target,"forward") for source,target in chart.edges})
+
     def test_very_wide_and_tall_charts_keep_small_steps(self):
         for name in ("wide", "tall"):
             with self.subTest(case=name):

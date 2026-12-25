@@ -17,7 +17,7 @@ import {
 import { exploreRoutes, routeEnding } from './routes'
 import type { Route } from './routes'
 import { useExpandedPanel } from './viewport'
-import type { Annotation, BoundingBox, Edge, Graph, Node, NodeType, Sample } from './model'
+import type { Annotation, BoundingBox, Edge, Graph, Node, NodeType, Point, Sample } from './model'
 import sampleData from './samples.json'
 import { AnnotationEditor, BranchButton, EdgeEditor, EmptyInspector, Modal, NodeEditor, OriginalViewer, Outline, Shortcuts, TypeIcon } from './ui'
 
@@ -41,6 +41,7 @@ const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[-_]+/
 const sampleIcon = { git: GitBranch, book: BookOpen, loop: RotateCcw, file: FileText, scan: ScanLine }
 type Screen = 'samples' | 'upload' | 'export' | 'help' | 'source' | 'node' | 'edge' | 'annotations' | 'annotation' | 'connections' | 'reviewed' | 'routes' | 'save'
 type History = { past: Graph[]; graph: Graph; future: Graph[] }
+type CanvasAction = { kind: 'add' } | { kind: 'move' | 'connect'; id: string }
 const editEntry = (field: string, before: string, after: string) => ({ at: new Date().toISOString(), field, before, after })
 
 export default function App() {
@@ -61,6 +62,9 @@ export default function App() {
   const [overlays, setOverlays] = useState(true)
   const [modal, setModal] = useState<Screen>()
   const [editorId, setEditorId] = useState<string>()
+  const [canvasAction, setCanvasAction] = useState<CanvasAction>()
+  const [editorBox, setEditorBox] = useState<BoundingBox>()
+  const [editorTarget, setEditorTarget] = useState<string>()
   const [query, setQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [announcement, setAnnouncement] = useState('')
@@ -97,6 +101,9 @@ export default function App() {
   const themeLabel = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'
   function toggleTheme() { setTheme(value => value === 'light' ? 'dark' : 'light') }
   const edge = graph.edges.find(item => item.id === chosenEdge)
+  const placing = canvasAction?.kind === 'add' || canvasAction?.kind === 'move'
+  const editInstruction = canvasAction?.kind === 'connect' ? 'Select the destination step.'
+    : canvasAction?.kind === 'move' ? 'Click the new center of the step.' : 'Click where the new step belongs.'
   const notes = graph.annotations || []
   const annotation = notes.find(note => note.id === editorId)
   const review = queue.find(item => item.id === reviewId) || queue[0]
@@ -194,6 +201,7 @@ export default function App() {
     setSavedUrl(''); setOverlays(true); setLoadedFilename(name || '')
     if (fromSample) { setFile(undefined); setJob(undefined) }
     setModal(undefined)
+    setCanvasAction(undefined)
     setAnnouncement(next.title + ' opened. ' + plural(next.nodes.length, 'step') + '.')
   }
   function change(next: Graph, message: string, reviewed = false) {
@@ -212,6 +220,7 @@ export default function App() {
     setHistory(redo ? { past: [...history.past, graph], graph: next, future: history.future.slice(0, -1) }
       : { past: history.past.slice(0, -1), graph: next, future: [...history.future, graph] })
     setChosenEdge(undefined); setSelected(nodeById(next, selected)?.id || ordered(next)[0]?.id)
+    setCanvasAction(undefined)
     setPlaying(undefined); setLit(0)
     setAnnouncement(redo ? 'Change redone.' : 'Change undone.')
     setToast(redo ? 'Change redone.' : 'Change undone.')
@@ -228,7 +237,7 @@ export default function App() {
       if (matches && !matches.has(id)) { setQuery(''); setShowSearch(false) }
       requestAnimationFrame(() => {
         if (view === 'outline') document.getElementById('outline-' + id)?.focus()
-        else if (expanded) reconstruction.current?.querySelector<SVGElement>('[data-step-id= + CSS.escape(id) + ]')?.focus({ preventScroll: true })
+        else if (expanded) reconstruction.current?.querySelector<SVGElement>(`[data-step-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
         else navTarget.current?.focus({ preventScroll: true })
       })
     }
@@ -273,7 +282,11 @@ export default function App() {
     if (id) select(id, true)
   }
   function keyCommands(event: KeyboardEvent) {
-    if (!workspaceOpen || modal || event.defaultPrevented || (event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return
+    if (!workspaceOpen || modal || event.defaultPrevented) return
+    if (canvasAction && event.key === 'Escape') {
+      event.preventDefault(); setCanvasAction(undefined); return
+    }
+    if ((event.target as Element | null)?.closest('input, textarea, select, [contenteditable]')) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault(); undo(event.shiftKey); return
     }
@@ -296,10 +309,41 @@ export default function App() {
   })
 
   function open(screen: Screen, id?: string) {
+    setCanvasAction(undefined)
+    setEditorBox(undefined)
+    setEditorTarget(undefined)
     setEditorId(id)
     if (screen === 'reviewed') setReviewAccepted(false)
     if (screen === 'upload') { setUploadError(''); setJob(undefined); setFile(undefined) }
     setModal(screen)
+  }
+  function editOnCanvas(action: CanvasAction) {
+    setView('diagram')
+    setInspector('step')
+    setCanvasAction(action)
+    setChosenEdge(undefined)
+    setPlaying(undefined)
+    setLit(0)
+  }
+  function placeStep([x,y]: Point) {
+    if (!canvasAction || canvasAction.kind === 'connect') return
+    const previous = canvasAction.kind === 'move' ? nodeById(graph,canvasAction.id) : undefined
+    const nearby = [...graph.nodes].sort((a,b) => {
+      const distance = (node: Node) => Math.hypot(node.box.x+node.box.width/2-x,node.box.y+node.box.height/2-y)
+      return distance(a)-distance(b)
+    })[0]?.box
+    const width = Math.min(graph.width, previous?.box.width ?? nearby?.width ?? graph.width*.23)
+    const height = Math.min(graph.height, previous?.box.height ?? nearby?.height ?? graph.height*.075)
+    open('node',previous?.id)
+    setEditorBox({ x: Math.max(0,Math.min(x-width/2,graph.width-width)), y: Math.max(0,Math.min(y-height/2,graph.height-height)), width, height })
+  }
+  function activateCanvasNode(id: string) {
+    if (canvasAction?.kind !== 'connect') { select(id); return }
+    if (canvasAction.id === id) return
+    const previous = graph.edges.find(item => item.source === canvasAction.id && item.target === id)
+    open('edge',previous?.id)
+    setSelected(canvasAction.id)
+    setEditorTarget(id)
   }
   function close() {
     if (modal === 'upload' && processing) { abort.current?.abort(); setProcessing(false) }
@@ -322,7 +366,7 @@ export default function App() {
       if (item.source !== node.id && item.target !== node.id) return item
       const from = nodes.find(candidate => candidate.id === item.source)
       const to = nodes.find(candidate => candidate.id === item.target)
-      return from && to ? { ...item, geometry: reroute(from,to), provenance: edited,
+      return from && to ? { ...item, geometry: reroute(from,to,nodes), provenance: edited,
         history: [...item.history, editEntry('geometry', 'Previous step position', 'Updated step position')] } : item
     }) : graph.edges
     change({ ...graph, nodes, edges,
@@ -334,12 +378,15 @@ export default function App() {
     const a = nodeById(graph, source)
     const b = nodeById(graph, target)
     if (!a || !b) return
+    if (graph.edges.some(item => item.id !== previous?.id && item.source === source && item.target === target)) {
+      setToast('These steps already have a connection. Edit that arrow to change it.'); return
+    }
     const keepGeometry = previous?.source === source && previous?.target === target && previous.geometry.length > 1
     const reverseGeometry = previous?.source === target && previous?.target === source && previous.geometry.length > 1
     const currentLabel = label ? { text: label, confidence: certain, provenance: edited, box: keepGeometry ? previous.label?.box : undefined } : undefined
     const item: Edge = {
       id: previous?.id || crypto.randomUUID(), source, target, label: currentLabel, direction: 'forward',
-      geometry: keepGeometry ? previous.geometry : reverseGeometry ? [...previous.geometry].reverse() : reroute(a,b),
+      geometry: keepGeometry ? previous.geometry : reverseGeometry ? [...previous.geometry].reverse() : reroute(a,b,graph.nodes),
       confidence: certain, provenance: edited,
       history: [...(previous?.history || []), ...[
         editEntry('source', previous?.source || '', source), editEntry('target', previous?.target || '', target),
@@ -349,7 +396,7 @@ export default function App() {
     const next = { ...graph, edges: previous ? graph.edges.map(candidate => candidate.id === item.id ? item : candidate) : [...graph.edges, item],
       confirmed: graph.confirmed.filter(id => ![item.id, source, target, previous?.source, previous?.target].some(part => part && id.endsWith('-' + part))) }
     change(next, previous ? 'Connection updated.' : 'Connection added.')
-    setChosenEdge(undefined); setModal(undefined)
+    setChosenEdge(item.id); setModal(undefined)
     if (inspector === 'review') {
       const remaining = reviews(next)[0]
       setReviewId(remaining?.id)
@@ -533,14 +580,14 @@ export default function App() {
 
       <div className="work-grid">
         <div className="graph-slot">
-          <section ref={reconstruction} className="panel graph-panel" data-expanded={expanded}
+          <section ref={reconstruction} className="panel graph-panel" data-expanded={expanded} data-editing={canvasAction?.kind}
             aria-labelledby="graph-title" role={expanded === 'overlay' ? 'dialog' : undefined} aria-modal={expanded === 'overlay' || undefined}>
             <div className="panel-bar graph-bar">
               <h2 id="graph-title"><Network size={17}/> <span>Reconstruction</span></h2>
               <div className="graph-tools">
                 <div className="view-switch" role="group" aria-label="Reconstruction view">
                   <button className={view === 'diagram' ? 'pressed' : ''} aria-pressed={view === 'diagram'} onClick={() => setView('diagram')}><Network size={14}/> Diagram</button>
-                  <button className={view === 'outline' ? 'pressed' : ''} aria-pressed={view === 'outline'} onClick={() => setView('outline')}><List size={16}/> Outline</button>
+                  <button className={view === 'outline' ? 'pressed' : ''} aria-pressed={view === 'outline'} onClick={() => { setCanvasAction(undefined); setView('outline') }}><List size={16}/> Outline</button>
                 </div>
                 {expanded && <button className="icon-button full-theme" aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>{theme === 'light' ? <Moon size={18}/> : <Sun size={18}/>}</button>}
                 <button ref={fullscreenButton} className="icon-button fullscreen-toggle" aria-expanded={Boolean(expanded)}
@@ -550,8 +597,23 @@ export default function App() {
             </div>
             <div className="canvas-frame" id="reading-view" tabIndex={-1}>
               <div className="diagram-layer" hidden={view !== 'diagram'}>
-                <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge}
-                  route={route} lit={lit} matches={matches} candidates={candidates} selectedNote={selectedNote} onNote={openNote} visible={view === 'diagram'}/>
+                <Canvas key={graph.source} graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={activateCanvasNode} onEdge={canvasAction ? undefined : inspectEdge}
+                  onPlace={placing ? placeStep : undefined} onEditNode={id => { if (!canvasAction) open('node',id) }} onEditEdge={id => { if (!canvasAction) open('edge',id) }}
+                  tools={<div className="canvas-edit-tools" role="group" aria-label="Edit diagram">
+                    {canvasAction ? <>
+                      <span role="status">{editInstruction}</span>
+                      <button className="button" onClick={() => open(canvasAction.kind === 'connect' ? 'edge' : 'node', canvasAction.kind === 'move' ? canvasAction.id : undefined)}>Use form</button>
+                      <button className="button" onClick={() => setCanvasAction(undefined)}>Cancel</button>
+                    </> : <>
+                      <button className="button primary" onClick={() => editOnCanvas({ kind: 'add' })}><Plus size={15}/> Add step</button>
+                      {edge ? <button className="button" onClick={() => open('edge',edge.id)}><Pencil size={14}/> Edit arrow</button> : <>
+                        <button className="button" aria-label="Edit selected step" disabled={!current} onClick={() => open('node',current?.id)}><Pencil size={14}/> Edit step</button>
+                        <button className="button" disabled={!current} onClick={() => current && editOnCanvas({ kind: 'move', id: current.id })}>Move</button>
+                        <button className="button" disabled={!current || graph.nodes.length < 2} onClick={() => current && editOnCanvas({ kind: 'connect', id: current.id })}><GitBranch size={14}/> Connect</button>
+                      </>}
+                    </>}
+                  </div>}
+                  route={route} lit={lit} matches={matches} candidates={candidates} selectedNote={selectedNote} onNote={canvasAction ? undefined : openNote} visible={view === 'diagram'}/>
               </div>
               {view === 'outline' && <Outline graph={graph} selected={selected} select={select} matches={matches} inspectEdge={inspectEdge} onNote={openNote}/>}
               <div className={'canvas-search ' + (view === 'outline' ? 'light-search' : '')}
@@ -645,7 +707,7 @@ export default function App() {
             </> : current ? <>
               <div className="step-heading">
                 <div className={'type-pill ' + current.type}><TypeIcon type={current.type} size={13}/> {current.symbol ? symbolName[current.symbol] : typeName[current.type]}</div>
-                <button className="icon-button small edit-chip" title="Edit step" aria-label="Edit step" onClick={() => open('node',current.id)}><Pencil size={15}/></button>
+                <button className="button step-edit" onClick={() => open('node',current.id)}><Pencil size={14}/> Edit step</button>
               </div>
               <h3>{current.text}</h3>
               <p className="step-index">Step {list.indexOf(current)+1} of {info.steps}</p>
@@ -667,7 +729,7 @@ export default function App() {
             </>}
           </div>
           <div className="inspector-footer">
-            <button className="text-button" onClick={() => open('node')}><Plus size={15}/> Add step</button>
+            <button className="text-button" aria-label="Add step from details" onClick={() => view === 'diagram' ? editOnCanvas({ kind: 'add' }) : open('node')}><Plus size={15}/> Add step</button>
             <button className="text-button" disabled={graph.nodes.length < 1} onClick={() => open('edge')}><Plus size={15}/> Connection</button>
           </div>
         </aside>
@@ -680,7 +742,9 @@ export default function App() {
             <div className="source-paper" style={{ '--source-ratio': graph.width / graph.height } as React.CSSProperties}>
               <div className="source-art" style={{ aspectRatio: `${graph.width} / ${graph.height}` }}>
                 <img src={graph.source} alt={'Original image of ' + graph.title}/>
-                {overlays && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={select} onEdge={inspectEdge} candidates={candidates} route={route} lit={lit} selectedNote={selectedNote} onNote={openNote} overlay/>}
+                {(overlays || canvasAction) && <GraphDrawing graph={graph} selected={selected} selectedEdge={chosenEdge} onNode={activateCanvasNode} onEdge={canvasAction ? undefined : inspectEdge}
+                  onPlace={placing ? placeStep : undefined} onEditNode={id => { if (!canvasAction) open('node',id) }} onEditEdge={id => { if (!canvasAction) open('edge',id) }}
+                  candidates={candidates} route={route} lit={lit} selectedNote={selectedNote} onNote={canvasAction ? undefined : openNote} overlay/>}
               </div>
             </div>
           </div>
@@ -766,9 +830,9 @@ export default function App() {
         setModal('annotations')
       }}/>
     </Modal>}
-    {modal === 'node' && <Modal title={editorId ? 'Edit step' : 'Add step'} close={close}><NodeEditor graph={graph} node={nodeById(graph,editorId)} save={editNode} remove={editorId ? () => removeItem('node',editorId) : undefined}/></Modal>}
+    {modal === 'node' && <Modal title={editorId ? 'Edit step' : 'Add step'} close={close}><NodeEditor graph={graph} node={nodeById(graph,editorId)} initialBox={editorBox} save={editNode} remove={editorId ? () => removeItem('node',editorId) : undefined}/></Modal>}
     {modal === 'edge' && <Modal title={editorId ? 'Edit connection' : 'Add connection'} close={close}>
-      <EdgeEditor graph={graph} edge={graph.edges.find(item => item.id === editorId)} from={selected} save={editEdge} remove={editorId ? () => removeItem('edge',editorId) : undefined}/>
+      <EdgeEditor graph={graph} edge={graph.edges.find(item => item.id === editorId)} from={selected} to={editorTarget} save={editEdge} remove={editorId ? () => removeItem('edge',editorId) : undefined}/>
     </Modal>}
     {modal === 'connections' && <Modal title="Edit a connection" close={close}>
       <p className="modal-intro">Choose a connection to {current?.text || 'this step'}.</p>

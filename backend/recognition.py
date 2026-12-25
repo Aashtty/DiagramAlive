@@ -205,7 +205,7 @@ def tesseract(image, psm=11):
         if row.get("level") != "5" or not row.get("text", "").strip():
             continue
         text = row["text"].strip()
-        if not any(char.isalnum() for char in text):
+        if text not in ("<", ">", "≤", "≥", "<=", ">=") and not any(char.isalnum() for char in text):
             continue
         try:
             box = tuple(int(row[key]) for key in ("left","top","width","height"))
@@ -494,6 +494,40 @@ def find_shapes(prepared, words=(), precise=False):
     return ordered_shapes(shapes)
 
 
+def recover_outline_boxes(ink, strokes, shapes, words):
+    """Find text-bearing rectangles whose interior contour was distorted or touches the frame."""
+    result = []
+    for shape in sorted(shapes, key=lambda item: item.box[2]*item.box[3]):
+        area = shape.box[2]*shape.box[3]
+        if any(overlaps(shape.box,item.box) >= .80*area and distance(center(shape.box),center(item.box)) < 6
+               for item in result):
+            continue
+        result.append(shape)
+    if not result:
+        return result
+    max_height = 2.25*statistics.median(shape.box[3] for shape in result)
+    for mask in (ink, strokes):
+        contours,_ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True):
+            x,y,w,h = box = cv2.boundingRect(contour)
+            if w < 45 or not 23 <= h <= max_height or not 1.12 < w/h < 15 or cv2.contourArea(contour) < .86*w*h:
+                continue
+            if any(overlaps(box, item.box) >= .55*min(w*h,item.box[2]*item.box[3]) for item in result):
+                continue
+            hull = cv2.convexHull(contour)
+            corners = cv2.approxPolyDP(hull, .018*cv2.arcLength(hull,True), True).reshape(-1,2)
+            if len(corners) != 4 or cv2.contourArea(hull) < .88*w*h:
+                continue
+            if any(min(abs(a[0]-b[0]),abs(a[1]-b[1])) > max(5,distance(a,b)*.03)
+                   for a,b in zip(corners,np.roll(corners,1,axis=0))):
+                continue
+            if not any(word["score"] >= .20 and len(word["text"]) >= 4
+                       and point_near_box(center(word["box"]),box,0) for word in words):
+                continue
+            result.append(Shape(hull, box, "process", .79))
+    return ordered_shapes(result)
+
+
 def read_shape_text(gray, shape, refine=False):
     x,y,w,h = shape.box
     local = shape.contour - np.array((x,y), dtype=shape.contour.dtype)
@@ -559,7 +593,18 @@ def read_shape_text(gray, shape, refine=False):
     return words,confidence
 
 
-def attach_words(prepared, words, shapes, precise=False, recovered=None):
+def read_inset_text(gray, box):
+    x,y,w,h = box
+    inset = 4
+    crop = cv2.resize(gray[y+inset:y+h-inset,x+inset:x+w-inset], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+    words = tesseract(cv2.copyMakeBorder(crop,20,20,20,20,cv2.BORDER_CONSTANT,value=255),6)
+    for word in words:
+        a,b,c,d = word["box"]
+        word["box"] = (round(x+inset+(a-20)/3),round(y+inset+(b-20)/3),max(1,round(c/3)),max(1,round(d/3)))
+    return words
+
+
+def attach_words(prepared, words, shapes, precise=False, recovered=None, crop_fallback=False):
     used = set()
     nodes = []
     attempts = 0
@@ -586,6 +631,12 @@ def attach_words(prepared, words, shapes, precise=False, recovered=None):
         if precise and attempts<150 and not any(word.get("native") for row in inside for word in row):
             attempts+=1
             alternative,alternative_score = read_shape_text(prepared.gray,shape,refine=attempts<=24)
+            if crop_fallback and kind in ("process","terminal") and not shape.symbol and (alternative_score<.73 or
+                    re.search(r"\b(?:and|or|of|the)$",join_words(alternative),re.I)):
+                inset_words = read_inset_text(prepared.gray,shape.box)
+                inset_score = statistics.mean(word["score"] for word in inset_words) if inset_words else 0
+                if inset_score>=.73 and (inset_score>alternative_score or len(inset_words)>len(alternative)):
+                    alternative,alternative_score = inset_words,inset_score
             if alternative and (alternative_score >= .48 or score < .48):
                 text, score = " ".join(join_words(row) for row in text_rows(alternative)), alternative_score
                 if recovered is not None:
@@ -1013,7 +1064,7 @@ def components(network, minimum=11):
             yield component
 
 
-def ports_for(component, shapes, padding, endpoints_only=False):
+def ports_for(component, shapes, padding, endpoints_only=False, include_junctions=False):
     ports=[]
     probes = [point for point in component if sum(1 for _ in adjacent(point,component))==1] if endpoints_only else component
     left=min(x for x,y in component)
@@ -1042,6 +1093,15 @@ def ports_for(component, shapes, padding, endpoints_only=False):
             if any(other[0]==index and distance(other[1],best)<padding*2 for other in ports):
                 continue
             ports.append((index,best,near[best]))
+        if include_junctions and not any(port[0]==index for port in ports):
+            # A fork emerging immediately from a box can lose its short stem
+            # when the border is removed, leaving its joint as the only contact.
+            near_joints = [(abs(cv2.pointPolygonTest(shape.contour,point,True)),point) for point in component
+                           if point_near_box(point,shape.box,11)]
+            if near_joints:
+                error,point = min(near_joints)
+                if error<=11:
+                    ports.append((index,point,error))
     return ports
 
 
@@ -1119,7 +1179,7 @@ def head_strength(raw_mask, point, interior, scale):
     return min(votes)
 
 
-def compact_head(mask, point, interior, shape):
+def compact_head(mask, point, interior, shape, shifts=(0,4,8)):
     """Measure a tiny arrow's shoulders relative to the nearby shaft."""
     ux,uy = vector(interior,point)
     if not (ux or uy):
@@ -1143,7 +1203,7 @@ def compact_head(mask, point, interior, shape):
         return 0<=x<w and 0<=y<h and mask[y,x]>0
 
     scores = []
-    for shift in (0,4,8):
+    for shift in shifts:
         if shift and (shift>distance(origin,point)+2 or sum(ink(shift+k,0) for k in (4,6,8))<2):
             continue
         shoulders = []
@@ -1155,6 +1215,40 @@ def compact_head(mask, point, interior, shape):
                                  for along in range(3,10)))
         scores.append(max(min(shoulders),2 if min(shoulders)==1 and max(shoulders)>=3 else 0))
     return max(scores,default=0)
+
+
+def compact_port_score(ink, point, interior, shape):
+    """Compare the width close to the box with the width of the approaching shaft."""
+    x,y = closest_boundary(point,shape)
+    l,t,w,h = shape.box
+    normal = min(((abs(x-l),(1,0)),(abs(x-(l+w-1)),(-1,0)),
+                  (abs(y-t),(0,1)),(abs(y-(t+h-1)),(0,-1))))[1]
+    directions = {normal, vector(interior,point)}
+    height,width = ink.shape
+
+    def at(a,b):
+        a,b = round(a),round(b)
+        return 0<=a<width and 0<=b<height and ink[b,a]>0
+
+    best = 0
+    for ux,uy in directions:
+        for shift in range(-5,6):
+            def width_at(along):
+                a,b = x-along*ux-shift*uy,y-along*uy+shift*ux
+                if not at(a,b):
+                    return 0,0,False
+                sides = [next((step-1 for step in range(1,9) if not at(a-sign*step*uy,b+sign*step*ux)),8)
+                         for sign in (-1,1)]
+                return *sides,True
+
+            shaft = [width_at(along) for along in (11,13,15)]
+            if sum(row[2] for row in shaft)<2:
+                continue
+            baseline = [statistics.median(values) for values in zip(*[row[:2] for row in shaft if row[2]])]
+            shoulders = [width_at(along) for along in range(4,10)]
+            votes = sum(bool(center and left>=baseline[0]+1 and right>=baseline[1]+1) for left,right,center in shoulders)
+            best = max(best,votes)
+    return best
 
 
 def on_segment(point, a, b):
@@ -1205,25 +1299,49 @@ def route_penalty(path,scale):
     return corners * 32*scale
 
 
-def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,rules=(),filled=False):
+def recover_compact_heads(pairings, head_ink, shapes, joint_contacts):
+    """Use a wider head probe where the narrow probe found no direction."""
+    heads = defaultdict(int)
+    rescored = []
+    for _,_,cost,a,b,path in pairings:
+        position = min(18,len(path)-1)
+        head = compact_head(head_ink,path[-1],path[-1-position],shapes[b],shifts=(0,4))
+        if head>=3:
+            heads[path[-1]]=max(head,heads[path[-1]])
+        rescored.append((head if head>=3 else 0,cost,a,b,path))
+    # An arrowhead at a common joint belongs to the shared exit. The two
+    # approach angles can overlap at the same pixel when the image is small.
+    return [(max(head,heads[path[-1]]) if path[-1] in joint_contacts else head,
+             heads[path[0]],cost,a,b,path) for head,cost,a,b,path in rescored]
+
+
+def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,rules=(),filled=False,compact_outline=False):
     if not shapes:
         return [],words
     precise = strokes is not None
-    tracing=continuous_strokes(strokes) if precise and filled else strokes
-    mask,scale=connector_mask(prepared,shapes,words,frames,strokes=tracing,rules=rules,filled=filled)
+    tracing=continuous_strokes(strokes) if precise and (filled or compact_outline) else strokes
+    erase_words = words
+    if compact_outline:
+        # OCR occasionally reads a diagonal merge as a single large word.
+        max_glyph_height = statistics.median(shape.box[3] for shape in shapes)*.78
+        erase_words = [word for word in words if word["box"][3]<=max_glyph_height]
+    mask,scale=connector_mask(prepared,shapes,erase_words,frames,strokes=tracing,rules=rules,filled=filled)
     head_ink=connector_mask(prepared,shapes,[],frames,for_heads=True,strokes=strokes,rules=rules)[0]
+    if compact_outline:
+        raw_heads = connector_mask(prepared,shapes,[],frames,for_heads=True,strokes=prepared.ink,rules=rules)[0]
+        head_ink = cv2.bitwise_or(head_ink,raw_heads)
     skeleton=thin(cv2.morphologyEx(mask,cv2.MORPH_CLOSE,np.ones((3,3),np.uint8)))
     if precise:
         align_crossings(skeleton,mask)
     network=pixels(skeleton)
-    bridges=bridge_gaps(skeleton,network,shapes,words,scale)
+    bridges=bridge_gaps(skeleton,network,shapes,erase_words,scale)
     if bridges:
         network=pixels(skeleton)
     edges=[]
     seen=set()
     padding=max(15,round(19*scale)) if precise else max(13,round(21*scale))
     for component in sorted(components(network,5 if precise else 11),key=lambda points:min(points)):
-        ports=ports_for(component,shapes,padding,precise)
+        ports=ports_for(component,shapes,padding,precise,include_junctions=compact_outline)
         if not ports:
             continue
         if len(ports)>56 or len(component)>75_000:
@@ -1233,13 +1351,33 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,
             continue
         points={point:index for index,point,_ in ports}
         pairings=[]
+        straight_pairs=set()
+        head_scores={}
+
+        def score_at(index, point, interior):
+            key=(index,point,interior)
+            if key not in head_scores:
+                head_scores[key]=compact_port_score(head_ink,point,interior,shapes[index])
+            return head_scores[key]
+
         for index,a,_ in ports:
-            for b,(cost,path) in paths(component,a,set(points)-{a},precise).items():
+            goals=set(points)-{a}
+            candidates=paths(component,a,goals,precise)
+            if compact_outline:
+                straight_pairs.update((a,b) for b in candidates)
+                if goals-candidates.keys() and len(ports)>2:
+                    for b,result in paths(component,a,goals).items():
+                        candidates.setdefault(b,result)
+            for b,(cost,path) in candidates.items():
                 other=points[b]
                 if len(path)<(5 if precise else max(10,14*scale)) or (index==other and (precise or len(path)<60*scale)):
                     continue
                 k=min(len(path)-1,max(6,round(20*scale)))
-                if precise:
+                if compact_outline:
+                    neck=min(18,len(path)-1)
+                    strength=score_at(other,b,path[-1-neck])
+                    back=score_at(index,a,path[neck])
+                elif precise:
                     strength=compact_head(head_ink,b,path[-1-k],shapes[other])
                     back=compact_head(head_ink,a,path[k],shapes[index])
                 else:
@@ -1247,8 +1385,25 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,
                     back=head_strength(head_ink,a,path[k],scale)
                 score=cost*.3 + max(0,cost-distance(a,b))*.42 + route_penalty(path,scale)*1.9
                 pairings.append((strength,back,score,index,other,path))
-        headed=[item for item in pairings if item[0]>=2 and item[0]>=item[1]+(2 if item[1]>=2 else 1)]
-        if precise and len(ports)>2:
+        def has_direction(item):
+            head,back = item[:2]
+            return head>=2 and head>=back+(2 if back>=2 else 1)
+
+        headed=[item for item in pairings if has_direction(item)]
+        if compact_outline and not headed:
+            joints={point for point in points if sum(1 for _ in adjacent(point,component))>1}
+            fallback=recover_compact_heads(pairings,head_ink,shapes,joints)
+            headed=[item for item in fallback if has_direction(item)]
+            if headed:
+                pairings=fallback
+        if compact_outline and len(ports)>2:
+            heads={path[-1] for strength,_,_,_,_,path in pairings if strength>=2}
+            headed=[item for item in headed if item[5][0] not in heads]
+            direct_origins={item[5][0] for item in headed if (item[5][0],item[5][-1]) in straight_pairs}
+            direct_targets={item[5][-1] for item in headed if (item[5][0],item[5][-1]) in straight_pairs}
+            headed=[item for item in headed if (item[5][0],item[5][-1]) in straight_pairs
+                    or item[5][0] not in direct_origins or item[5][-1] not in direct_targets]
+        elif precise and len(ports)>2:
             headed=[item for item in headed if item[1]<4]
         employed=set()
         strongest=defaultdict(int)
@@ -1267,6 +1422,13 @@ def connectors(prepared,shapes,nodes,words,frames=(),warnings=None,strokes=None,
             # similar alternatives as review candidates.
             shared_fork=len(origins-destinations)==1 and port in origins-destinations and len(destinations)>1
             routes = choices if shared_fork else choices[:1]
+            if compact_outline and len(choices)>1:
+                # A merge can feed the same downstream fork from several inputs.
+                # Require the competing destinations to share an initial stroke.
+                first=choices[0][5]
+                shared=min(9,len(first)//3)
+                routes += [item for item in choices if item not in routes and item[5][:shared]==first[:shared]]
+                shared_fork=len(routes)>1
             if precise and not shared_fork and choices[0][1]<=1:
                 first=choices[0][5]
                 trunk=min(18,len(first)//3)
@@ -1562,7 +1724,9 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
             source_ready(prepared)
     stage(1)
     outlined=find_shapes(prepared,words)
-    fine_lines = bool(filled) or any(hexagonal_decision(shape.contour,shape.box) for shape in outlined)
+    hexagons = any(hexagonal_decision(shape.contour,shape.box) for shape in outlined)
+    compact_outline = not filled and not hexagons and len(outlined)>=12 and statistics.median(shape.box[3] for shape in outlined)<=52
+    fine_lines = bool(filled) or compact_outline or hexagons
     contrast = local_strokes(prepared.gray) if fine_lines else None
     strokes = cv2.threshold(contrast,21,255,cv2.THRESH_BINARY)[1] if fine_lines else None
     lanes,rules = ruled_lanes(prepared, strokes) if filled else ([],[])
@@ -1571,6 +1735,8 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
     detected = combine_shapes(filled,outlined,words,lanes) if filled else outlined
     if fine_lines and not filled:
         detected = find_shapes(prepared,words,precise=True)
+        if compact_outline:
+            detected = recover_outline_boxes(prepared.ink,strokes,detected,words)
     frames=lanes+[shape for shape in detected if shape.type=="lane"]
     for shape in detected:
         if shape.type!="process" or shape.symbol:
@@ -1581,7 +1747,7 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
             frames.append(shape)
     shapes=[shape for shape in detected if shape.type not in ("lane","note")]
     recovered=[]
-    nodes,leftovers=attach_words(prepared,words,shapes,fine_lines,recovered)
+    nodes,leftovers=attach_words(prepared,words,shapes,fine_lines,recovered,crop_fallback=compact_outline)
     if fine_lines and not filled:
         keep = [(shape,node) for shape,node in zip(shapes,nodes) if not (
             shape.symbol=="document" and node["ocrConfidence"]["score"]<.44)]
@@ -1592,7 +1758,7 @@ def analyze(image,title,source,stage=lambda _stage:None,source_ready=lambda _pre
     leftovers = [word for word in leftovers if word not in headings]
     stage(2)
     warnings=[]
-    edges,isolated=connectors(prepared,shapes,nodes,leftovers,frames,warnings,strokes,rules,bool(filled))
+    edges,isolated=connectors(prepared,shapes,nodes,leftovers,frames,warnings,strokes,rules,bool(filled),compact_outline)
     isolated += headings
     if len(detected)>=MAX_NODES:
         warnings.append(notice("step-limit","Check a large flowchart",

@@ -19,7 +19,7 @@ export function Modal({ title, children, close, wide = false }: { title: string;
     dialog?.showModal()
     return () => {
       dialog?.close()
-      if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus()
+      if ((returnTo instanceof HTMLElement || returnTo instanceof SVGElement) && returnTo.isConnected) returnTo.focus()
     }
   }, [])
   return <dialog ref={ref} className={wide ? 'modal wide' : 'modal'} aria-labelledby="modal-title" onCancel={event => { event.preventDefault(); close() }}
@@ -120,24 +120,29 @@ export function AnnotationEditor({ graph, note, save, remove }: {
   </form>
 }
 
-export function NodeEditor({ graph, node, save, remove }: {
-  graph: Graph; node?: Node; save: (text: string, type: NodeType, box: BoundingBox) => void; remove?: () => void
+export function NodeEditor({ graph, node, initialBox, save, remove }: {
+  graph: Graph; node?: Node; initialBox?: BoundingBox; save: (text: string, type: NodeType, box: BoundingBox) => void; remove?: () => void
 }) {
   const [text, setText] = useState(node?.text || '')
   const [type, setType] = useState<NodeType>(node?.type || 'process')
   const dimensions = { x: graph.width, y: graph.height, width: graph.width, height: graph.height }
   const coordinateNames = { x: 'Left', y: 'Top', width: 'Width', height: 'Height' }
   const index = graph.nodes.length
-  const [box, setBox] = useState<BoundingBox>(node?.box || {
+  const [box, setBox] = useState<BoundingBox>(initialBox || node?.box || {
     x: graph.width * (.12 + index % 3 * .27), y: graph.height * (.06 + (Math.floor(index / 3) % 10) * .085),
     width: graph.width * .23, height: graph.height * .075,
   })
   const keys = Object.keys(coordinateNames) as (keyof BoundingBox)[]
+  const margin = Math.max(10,box.height*.45)
   return <form className="editor" onSubmit={event => {
     event.preventDefault()
     if (text.trim()) save(text.trim(), type, { ...box, width: Math.min(box.width,graph.width-box.x), height: Math.min(box.height,graph.height-box.y) })
   }}>
-    <label>Step text<input required autoFocus maxLength={160} value={text} onChange={event => setText(event.target.value)}/></label>
+    <svg className="step-crop" viewBox={`${box.x-margin} ${box.y-margin} ${box.width+2*margin} ${box.height+2*margin}`} role="img" aria-label="Step position on the original image">
+      <image href={graph.source} width={graph.width} height={graph.height}/>
+      <rect {...box} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+    </svg>
+    <label>Step text<input required autoFocus maxLength={160} value={text} placeholder="Name this step" onChange={event => setText(event.target.value)}/></label>
     <label>Step type<select value={type} onChange={event => setType(event.target.value as NodeType)}>{Object.entries(typeName).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
     <details className="position-editor">
       <summary>Image position and size</summary>
@@ -152,19 +157,21 @@ export function NodeEditor({ graph, node, save, remove }: {
   </form>
 }
 
-export function EdgeEditor({ graph, edge, from, save, remove }: {
-  graph: Graph; edge?: Edge; from?: string; save: (source: string, target: string, label: string) => void; remove?: () => void
+export function EdgeEditor({ graph, edge, from, to, save, remove }: {
+  graph: Graph; edge?: Edge; from?: string; to?: string; save: (source: string, target: string, label: string) => void; remove?: () => void
 }) {
   const [source, setSource] = useState(edge?.source || from || '')
-  const [target, setTarget] = useState(edge?.target || '')
+  const [target, setTarget] = useState(edge?.target || to || '')
   const [label, setLabel] = useState(edge?.label?.text || '')
+  const duplicate = graph.edges.some(item => item.id !== edge?.id && item.source === source && item.target === target)
   const options = ordered(graph).map(node => <option key={node.id} value={node.id}>{node.text}</option>)
-  return <form className="editor" onSubmit={event => { event.preventDefault(); if (source && target) save(source,target,label.trim()) }}>
+  return <form className="editor" onSubmit={event => { event.preventDefault(); if (source && target && !duplicate) save(source,target,label.trim()) }}>
     <label>From step<select value={source} required onChange={event => setSource(event.target.value)}><option value="">Choose a step</option>{options}</select></label>
     <label>To step<select value={target} required onChange={event => setTarget(event.target.value)}><option value="">Choose a step</option>{options}</select></label>
     <button type="button" className="text-button" disabled={!source && !target} onClick={() => { setSource(target); setTarget(source) }}>Reverse direction</button>
     <label>Branch label<input maxLength={70} value={label} onChange={event => setLabel(event.target.value)} placeholder="Optional, e.g. Yes"/></label>
-    <div className="modal-actions">{remove && <button type="button" className="button danger" onClick={remove}>Remove connection</button>}<button type="submit" className="button primary">{edge ? 'Save connection' : 'Add connection'}</button></div>
+    {duplicate && <p className="modal-intro" role="status">An arrow already connects these steps in this direction.</p>}
+    <div className="modal-actions">{remove && <button type="button" className="button danger" onClick={remove}>Remove connection</button>}<button type="submit" className="button primary" disabled={!source || !target || duplicate}>{edge ? 'Save connection' : 'Add connection'}</button></div>
   </form>
 }
 

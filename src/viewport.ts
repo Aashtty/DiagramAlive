@@ -29,7 +29,7 @@ export function useExpandedPanel() {
     const oldOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     function escape(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      if (event.defaultPrevented || event.key !== 'Escape' || panel.current?.hasAttribute('data-editing') || document.querySelector('dialog[open]')) return
       event.preventDefault()
       setExpanded(undefined)
       requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }))

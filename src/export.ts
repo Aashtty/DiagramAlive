@@ -1,4 +1,4 @@
-import { connected, incoming, loopEdges, nodeById, ordered, outgoing, overview, symbolName, typeName } from './model'
+import { connected, displayPath, incoming, loopEdges, nodeById, ordered, outgoing, overview, symbolName, typeName } from './model'
 import type { Graph } from './model'
 
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -7,14 +7,14 @@ function makeSvg(graph: Graph) {
   const unit = Math.max(.65, Math.min(graph.width, graph.height) / 470)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${graph.width} ${graph.height}" role="img" aria-labelledby="visual-title visual-description">
 <title id="visual-title">${escape(graph.title)}</title><desc id="visual-description">${escape(overview(graph))} Uncertain connections use dashed lines.</desc>
-<defs><marker id="tip" markerWidth="6" markerHeight="6" refX="8" refY="5" viewBox="0 0 9 10" orient="auto"><path fill="#536984" d="M0 0 9 5 0 10Z"/></marker></defs>
+<defs><marker id="tip" markerWidth="6" markerHeight="5" refX="10" refY="4" viewBox="0 0 10 8" orient="auto"><path fill="#536984" d="M0 0 10 4 0 8Z"/></marker></defs>
 <rect width="100%" height="100%" fill="#f8f7f3"/>
 ${graph.edges.filter(edge => edge.geometry.length > 1).map(edge => {
   const uncertain = !connected(edge)
   const [x, y] = edge.geometry[Math.floor(edge.geometry.length / 2)]
   const box = edge.label?.box
   const label = edge.label?.text
-  return `<g><title>${escape((nodeById(graph, edge.source)?.text || 'Unknown source') + ' to ' + (nodeById(graph, edge.target)?.text || 'Unknown target') + (label ? ', ' + label : '') + (uncertain ? ', needs review' : ''))}</title><polyline points="${edge.geometry.map(point => point.join(',')).join(' ')}" fill="none" stroke="${uncertain ? '#82501a' : '#536984'}" stroke-width="${1.7*unit}" ${uncertain ? 'stroke-dasharray="5 4"' : 'marker-end="url(#tip)"'}/>${label ? `<text x="${box ? box.x + box.width / 2 : x + 7*unit}" y="${box ? box.y + box.height / 2 : y - 6*unit}" text-anchor="middle" dominant-baseline="central" fill="#534022" stroke="#f8f7f3" stroke-width="${4*unit}" paint-order="stroke" font-family="sans-serif" font-size="${11*unit}">${escape(label)}</text>` : ''}</g>`
+  return `<g><title>${escape((nodeById(graph, edge.source)?.text || 'Unknown source') + ' to ' + (nodeById(graph, edge.target)?.text || 'Unknown target') + (label ? ', ' + label : '') + (uncertain ? ', needs review' : ''))}</title><polyline points="${displayPath(edge.geometry,unit).map(point => point.join(',')).join(' ')}" fill="none" stroke="${uncertain ? '#82501a' : '#536984'}" stroke-width="${1.7*unit}" stroke-linejoin="round" ${uncertain ? 'stroke-dasharray="5 4"' : 'marker-end="url(#tip)"'}/>${label ? `<text x="${box ? box.x + box.width / 2 : x + 7*unit}" y="${box ? box.y + box.height / 2 : y - 6*unit}" text-anchor="middle" dominant-baseline="central" fill="#534022" stroke="#f8f7f3" stroke-width="${4*unit}" paint-order="stroke" font-family="sans-serif" font-size="${11*unit}">${escape(label)}</text>` : ''}</g>`
 }).join('')}
 ${graph.nodes.map(node => {
   const { x, y, width: w, height: h } = node.box

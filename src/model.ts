@@ -139,23 +139,63 @@ export function overview(graph: Graph) {
   return `This flowchart has ${plural(info.steps, 'step')}, ${plural(info.decisions, 'decision')}, ${plural(info.branches, 'branch', 'branches')}, ${plural(info.loops, 'loop')}, and ${plural(info.unresolved, 'unresolved connection')}.`
 }
 
-export function reroute(source: Node, target: Node): Point[] {
+export function displayPath(points: Point[], unit: number): Point[] {
+  const path = points.filter((point,index) => index === 0 || point[0] !== points[index-1][0] || point[1] !== points[index-1][1])
+  // Short hooks picked up from the original arrowhead should not steer the SVG marker.
+  for (let pass = 0; pass < 2; pass++) {
+    const tip = path.at(-1)
+    while (tip && path.length > 2) {
+      const [a,b] = path.slice(-3,-1)
+      const short = Math.hypot(tip[0]-b[0],tip[1]-b[1])
+      const shaft = Math.hypot(b[0]-a[0],b[1]-a[1])
+      const alignment = (b[0]-a[0])*(tip[0]-b[0]) + (b[1]-a[1])*(tip[1]-b[1])
+      if (short > unit*5.5 || shaft < short*2.5 || alignment < .45*short*shaft) break
+      path.splice(path.length-2,1)
+    }
+    path.reverse()
+  }
+  return path.length >= 2 ? path : points
+}
+
+function crossesBox(a: Point, b: Point, {x,y,width,height}: BoundingBox) {
+  const padding = 3
+  return Math.max(a[0],b[0]) > x-padding && Math.min(a[0],b[0]) < x+width+padding
+    && Math.max(a[1],b[1]) > y-padding && Math.min(a[1],b[1]) < y+height+padding
+}
+
+export function reroute(source: Node, target: Node, nodes: Node[] = []): Point[] {
   const [sx, sy] = center(source)
   const [tx, ty] = center(target)
   if (source.id === target.id) {
     const right = source.box.x + source.box.width
     return [[right, sy], [right + 30, sy], [right + 30, source.box.y - 20], [sx, source.box.y - 20], [sx, source.box.y]]
   }
-  if (Math.abs(tx - sx) > Math.abs(ty - sy) * .8) {
-    const sign = Math.sign(tx - sx)
-    const a = sx + sign * source.box.width / 2
-    const b = tx - sign * target.box.width / 2
-    const middle = (a + b) / 2
-    return [[a, sy], [middle, sy], [middle, ty], [b, ty]]
+  const routes: Point[][] = []
+  const xSign = Math.sign(tx-sx) || 1
+  const ySign = Math.sign(ty-sy) || 1
+  const ax = sx + xSign*source.box.width/2, bx = tx - xSign*target.box.width/2
+  const ay = sy + ySign*source.box.height/2, by = ty - ySign*target.box.height/2
+  if ((bx-ax)*xSign > 4) {
+    for (const ratio of [.5,.25,.75]) {
+      const middle = ax + (bx-ax)*ratio
+      routes.push([[ax,sy],[middle,sy],[middle,ty],[bx,ty]])
+    }
   }
-  const sign = Math.sign(ty - sy) || 1
-  const a = sy + sign * source.box.height / 2
-  const b = ty - sign * target.box.height / 2
-  const middle = (a + b) / 2
-  return [[sx, a], [sx, middle], [tx, middle], [tx, b]]
+  if ((by-ay)*ySign > 4) {
+    for (const ratio of [.5,.25,.75]) {
+      const middle = ay + (by-ay)*ratio
+      routes.push([[sx,ay],[sx,middle],[tx,middle],[tx,by]])
+    }
+  }
+  for (const sign of [-1,1]) {
+    const a = sx+sign*source.box.width/2, b = tx+sign*target.box.width/2
+    const out = sign*(Math.max(a*sign,b*sign)+Math.max(12,Math.min(source.box.height,target.box.height)*.35))
+    routes.push([[a,sy],[out,sy],[out,ty],[b,ty]])
+  }
+  const obstacles = nodes.filter(node => node.id !== source.id && node.id !== target.id)
+  const cost = (path: Point[]) => path.slice(1).reduce((sum,point,i) => {
+    const previous = path[i]
+    return sum + Math.hypot(point[0]-previous[0],point[1]-previous[1]) + 1e4*obstacles.filter(node => crossesBox(previous,point,node.box)).length
+  },0)
+  return routes.sort((a,b) => cost(a)-cost(b))[0]
 }
