@@ -2,6 +2,35 @@
 
 DiagramAlive thins the binary connector mask after morphological closing and before tracing the skeleton. The CPU dispatch uses OpenCV-contrib’s `ximgproc.thinning` when available and sparse NumPy thinning otherwise. The sparse and OpenCL implementations follow the NumPy reference’s zero border, two subiterations, and 45-iteration cap. OpenCV-contrib can handle border pixels and convergence differently.
 
+## Set up a local GPU
+
+Complete the [standard setup](../README.md#start-locally) first. The local Python service uses PyOpenCL to call the OpenCL driver and needs an available GPU with OpenCL 1.2 or later. The verified macOS setup used the Apple OpenCL runtime on an Apple M5. On Linux, use a vendor driver or a PoCL installation built with a GPU backend. The device list includes only GPUs. [PyOpenCL installation](https://documen.tician.de/pyopencl/misc.html) · [PoCL CUDA backend](https://portablecl.org/docs/html/cuda.html)
+
+```sh
+.venv/bin/python -m pip install -r requirements-opencl.txt
+.venv/bin/python -m backend.benchmark_thinning --list-devices
+```
+
+Choose the index reported for your GPU. The first device is index `0`. Start Vite and the local Python API with OpenCL enabled.
+
+```sh
+DIAGRAMALIVE_OPENCL_URL= DIAGRAMALIVE_THIN_BACKEND=opencl DIAGRAMALIVE_OPENCL_DEVICE=0 npm run dev
+```
+
+The empty URL selects the in-process GPU runner even if you previously configured a worker endpoint. Use `npm run dev:api` with the same variables to start the API by itself. Open `http://127.0.0.1:5173` and upload a diagram. Connector thinning initializes the GPU and logs its model and driver in the Python terminal. An Apple M5 run prints `OpenCL thinning GPU 0: Apple M5, driver 1.2 1.0`.
+
+If discovery fails, check the OpenCL driver and confirm PyOpenCL is installed in the `.venv` that runs the API. For a PoCL installation, use the GPU backend exposed by your hardware. Select `DIAGRAMALIVE_THIN_BACKEND=cpu` to run on the CPU.
+
+## Correctness checks
+
+```sh
+npm run test:api
+DIAGRAMALIVE_REQUIRE_OPENCL=1 DIAGRAMALIVE_OPENCL_DEVICE=0 \
+  .venv/bin/python -m unittest backend.test_thinning -v
+```
+
+The ordinary suite can skip GPU tests if discovery fails. The dedicated command requires a GPU. It checks exact bytes against NumPy on empty, tiny, rectangular, noncontiguous, border-touching, crossed, looped, and thick masks, including an input that reaches the iteration cap. It also covers masks captured from actual recognition, input immutability, and concurrent calls. A successful run prints `OpenCL parity device` with the GPU model.
+
 ## CPU thinning on Vercel
 
 The standard Vercel installation uses OpenCV headless and runs the sparse NumPy implementation in the existing Python function. It applies the Zhang–Suen rules to foreground pixels and drops each deleted pixel from later passes. Dense masks use the full-image NumPy implementation to bound memory. Leave `DIAGRAMALIVE_THIN_BACKEND` unset or set it to `cpu`. This configuration works without a GPU worker.
@@ -14,80 +43,6 @@ The standard Vercel installation uses OpenCV headless and runs the sparse NumPy 
 The command uses the saved holdout corpus and the extended diagrams. It reports both full recognition runs and replays each captured mask against the full-image reference.
 
 On a local Apple M5 run, the median of 27 per-mask thinning times fell from 212.0 ms to 4.3 ms. Median full recognition on the 20 held-out diagrams fell from 800 ms to 547 ms, about 32%. All 27 captured masks and reconstructed graphs matched the full-image NumPy reference exactly. These timings measure recognition locally, apart from upload and cloud startup time.
-
-## Setup and device selection
-
-Start with the normal project setup. Install a vendor OpenCL driver that exposes your GPU and supports OpenCL 1.2 or later. PyOpenCL is the Python wrapper for that runtime.
-
-```sh
-.venv/bin/python -m pip install -r requirements-opencl.txt
-.venv/bin/python -m backend.benchmark_thinning --list-devices
-```
-
-The list includes the GPU index, model, platform, and driver. Set `DIAGRAMALIVE_OPENCL_DEVICE` to select an index. The first available GPU is index 0. The benchmark also accepts `--device`.
-
-```sh
-DIAGRAMALIVE_THIN_BACKEND=opencl DIAGRAMALIVE_OPENCL_DEVICE=0 npm run dev:api
-```
-
-Use `npm run dev` in place of `npm run dev:api` to start the browser app too. The API logs the selected GPU when it initializes the runner. An explicit OpenCL request fails with a diagnostic if the dependency, device, initialization, or execution fails. CPU OpenCL devices are excluded from device selection. With the setting unset or `DIAGRAMALIVE_THIN_BACKEND=cpu`, the app uses the existing CPU dispatch and PyOpenCL is absent from the standard deployment dependencies. [PyOpenCL installation](https://documen.tician.de/pyopencl/misc.html) · [OpenCL queues and profiling events](https://documen.tician.de/pyopencl/runtime_queue.html)
-
-## Use OpenCL from Vercel
-
-Vercel’s Python Functions provide CPU and memory. To use a GPU, run the worker from this repository on a separate GPU machine with a working OpenCL driver and a publicly reachable HTTPS endpoint. Vercel runs the UI, OCR, graph reconstruction, and Private Blob access. The worker receives the compressed binary connector mask and returns the thinned mask. [Vercel Function compute settings](https://vercel.com/docs/functions/configuring-functions/memory)
-
-1. On the GPU host, check out this repository and install the Python dependencies. The worker can use your own GPU machine or a hosted GPU machine that exposes OpenCL.
-
-   ```sh
-   python3 -m venv .venv
-   .venv/bin/python -m pip install -r requirements.txt -r requirements-opencl.txt
-   .venv/bin/python -m backend.benchmark_thinning --list-devices
-   ```
-
-2. Generate a shared token with `openssl rand -hex 32`. Set `DIAGRAMALIVE_OPENCL_TOKEN` to that value on the worker host and start the worker. Choose the GPU index shown by the list command.
-
-   ```sh
-   export DIAGRAMALIVE_OPENCL_TOKEN='paste-the-generated-token-here'
-   .venv/bin/python -m backend.opencl_worker --device 0
-   ```
-
-3. Route HTTPS requests to the worker at `127.0.0.1:8010`. For example, if DNS for `gpu.example.com` resolves to the GPU host and its HTTP and HTTPS ports are reachable, Caddy can serve the following. Use your own hostname. Keep the worker and proxy running for as long as Vercel uses them. [Caddy reverse proxy setup](https://caddyserver.com/docs/quick-starts/reverse-proxy)
-
-   ```caddyfile
-   gpu.example.com {
-       reverse_proxy 127.0.0.1:8010
-   }
-   ```
-
-   Save this as `Caddyfile` and run `caddy run --config Caddyfile` on the GPU host.
-
-   Check the endpoint with the token set in your shell. A successful response includes the GPU device and driver.
-
-   ```sh
-   curl --fail --header "Authorization: Bearer $DIAGRAMALIVE_OPENCL_TOKEN" https://gpu.example.com/health
-   ```
-
-4. In the existing Vercel project, open **Settings → Environment Variables**. Add these server-side variables to Production and to Preview if you want GPU acceleration there too. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
-
-   | Variable | Value |
-   | --- | --- |
-   | `DIAGRAMALIVE_THIN_BACKEND` | `opencl` |
-   | `DIAGRAMALIVE_OPENCL_URL` | `https://gpu.example.com/thin` with your worker hostname |
-   | `DIAGRAMALIVE_OPENCL_TOKEN` | The same token used on the GPU host |
-
-5. Redeploy and upload a real flowchart. Check the resulting graph, reopen its saved link, and look for `Remote OpenCL thinning completed` in the Vercel Python Function logs. If the worker is unavailable or rejects the token, an explicitly selected OpenCL job reports the problem. Set `DIAGRAMALIVE_THIN_BACKEND=cpu` and redeploy when you want the standalone Vercel configuration.
-
-The timings below measure an attached GPU. With a remote worker, include the network round trip and mask compression when measuring the deployed upload. The worker endpoint uses HTTPS and the shared token, so you can rotate the token by updating both services and redeploying Vercel.
-
-## Correctness checks
-
-```sh
-npm run test:api
-DIAGRAMALIVE_REQUIRE_OPENCL=1 DIAGRAMALIVE_OPENCL_DEVICE=0 \
-  .venv/bin/python -m unittest backend.test_thinning -v
-```
-
-The ordinary suite can skip GPU tests if discovery fails. The dedicated command requires a GPU. It checks exact bytes against NumPy on empty, tiny, rectangular, noncontiguous, border-touching, crossed, looped, and thick masks, including an input that reaches the iteration cap. It also covers masks captured from actual recognition, input immutability, and concurrent calls.
 
 ## Reproduce the measurements
 

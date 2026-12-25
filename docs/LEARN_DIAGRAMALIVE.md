@@ -158,6 +158,8 @@ The recognizer looks for common rectangles, diamonds, rounded terminals, and sev
 5. **Look for arrowheads.** The recognizer compares endpoint ink with the nearby shaft, looking for the wider shoulders of a head. It can retain a plausible connection with direction `unknown` when the evidence is weak. Ranking candidates and keeping uncertainty are important because choosing the wrong arrow can change the meaning of a process.
 6. **Add labels and special structure.** Nearby text may label a branch. A small Yes or No badge with suitable incoming and outgoing links can become the label for the combined edge. Leftover text can become an annotation. An unlabeled diamond where incoming lines converge can be represented as a merge.
 
+You can run step 2 on a local GPU with OpenCL. PyOpenCL sends the binary mask to the device, and each kernel work-item evaluates one pixel during a thinning pass. The service reads the resulting skeleton back and continues tracing on the CPU. The public Vercel deployment uses the sparse NumPy implementation of the same thinning rules. [Local setup and parity checks](opencl.md)
+
 There are two distinct meanings of **path** in this project. Here, a path is a route through pixels between two shapes. In the browser, a path is a sequence of steps through edges that have already been reconstructed. The same source image can look clear to a person and still have a faint arrowhead, a broken line, or two plausible interpretations at a crossing.
 
 ### 5.5 Assemble the result
