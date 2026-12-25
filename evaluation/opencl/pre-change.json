@@ -1,0 +1,535 @@
+{
+  "metadata": {
+    "python": "3.15.2",
+    "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "cpu_and_gpu": "Apple M5, 8-core integrated GPU",
+    "cpu_threads": 10,
+    "opencv_contrib": false,
+    "dependencies": {
+      "opencv-python-headless": "5.1.0.95",
+      "numpy": "2.5.5",
+      "Pillow": "13.0.0",
+      "PyMuPDF": "1.28.2"
+    },
+    "tesseract": "tesseract 5.5.5\n leptonica-1.87.0\n  libgif 6.1.3 : libjpeg 8d (libjpeg-turbo 3.2.0) : libpng 1.6.59 : libtiff 4.7.2 : zlib 1.2.12 : libwebp 1.6.0 : libopenjp2 2.5.4\n Found NEON\n Found libarchive 3.8.11 zlib/1.2.12 liblzma/5.8.5 bz2lib/1.0.8 liblz4/1.11.1 libzstd/1.6.0 expat/expat_2.7.4 CommonCrypto/system libb2/system\n Found libcurl/8.7.1 SecureTransport (LibreSSL/3.3.6) zlib/1.2.12 nghttp2/1.69.0",
+    "commit": "2704e414f51905b9167245236d33100d6b5fab0b",
+    "corpus_sha256": "d5a7d02c2a2e689eb0126bea7515a9daa2f156b2b12c4426d1af5f7f808b0b25",
+    "command": "PYTHONPATH=. .venv/bin/python /tmp/diagramalive-thinning-profile/profile_before.py",
+    "script": "import hashlib\nimport io\nimport json\nimport os\nimport platform\nimport subprocess\nimport time\nimport zipfile\nfrom importlib.metadata import version\nfrom pathlib import Path\n\nos.environ['OMP_THREAD_LIMIT'] = '1'\nos.environ['OPENBLAS_NUM_THREADS'] = '1'\nimport cv2\nimport numpy as np\nfrom PIL import Image\nfrom backend import recognition\nfrom backend.complex_cases import CASES\n\ncv2.setNumThreads(1)\noriginal = recognition.thin\nrows = []\nmask_rows = []\n\ndef timed(mask):\n    start = time.perf_counter_ns()\n    result = original(mask)\n    elapsed = time.perf_counter_ns() - start\n    mask_rows.append((elapsed, mask))\n    return result\n\ndef profile(name, image):\n    mask_rows.clear()\n    started = time.perf_counter_ns()\n    graph = recognition.analyze(image, name, '')\n    elapsed = time.perf_counter_ns() - started\n    stages = [\n        {'height': mask.shape[0], 'width': mask.shape[1],\n         'foreground_density': float(np.count_nonzero(mask)/mask.size),\n         'sha256': hashlib.sha256(mask.tobytes()).hexdigest(), 'thin_ns': ns}\n        for ns, mask in mask_rows\n    ]\n    rows.append({'name':name, 'image_dimensions': list(image.size), 'recognition_ns': elapsed,\n                 'thin_fraction':sum(m['thin_ns'] for m in stages)/elapsed,\n                 'nodes':len(graph['nodes']), 'masks':stages})\n    print(name, round(elapsed/1e6, 2), stages[0]['height'], stages[0]['width'],\n          round(rows[-1]['thin_fraction']*100,2), flush=True)\n\narchive = Path('evaluation/corpus.zip')\nrecognition.thin = timed\nwith zipfile.ZipFile(archive) as corpus:\n    for path in sorted(corpus.namelist()):\n        if path.startswith('holdout/') and path.endswith('.png'):\n            with Image.open(io.BytesIO(corpus.read(path))) as image:\n                profile(path.removesuffix('.png'), image.convert('RGB'))\nfor name, make in CASES.items():\n    profile('extended/'+name, make().image)\nread = lambda *cmd: subprocess.check_output(cmd, text=True).strip()\nmetadata = {'python': platform.python_version(), 'os':platform.platform(),\n            'cpu_and_gpu': 'Apple M5, 8-core integrated GPU', 'cpu_threads':cv2.getNumThreads(),\n            'opencv_contrib': hasattr(getattr(cv2,'ximgproc',None),'thinning'),\n            'dependencies': {name:version(name) for name in ('opencv-python-headless','numpy','Pillow','PyMuPDF')},\n            'tesseract': read('tesseract','--version'), 'commit':read('git','rev-parse','HEAD'),\n            'corpus_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),\n            'command':'PYTHONPATH=. .venv/bin/python /tmp/diagramalive-thinning-profile/profile_before.py'}\nPath('/tmp/diagramalive-thinning-profile/pre-change.json').write_text(json.dumps({'metadata':metadata,'diagrams':rows},indent=2)+'\\n')\n"
+  },
+  "diagrams": [
+    {
+      "name": "holdout/case-02",
+      "image_dimensions": [
+        1536,
+        1606
+      ],
+      "recognition_ns": 949639666,
+      "thin_fraction": 0.3109081029056341,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1566,
+          "width": 1509,
+          "foreground_density": 0.0037992563986028486,
+          "sha256": "2e56a3eace916b3ccb8bd0ea37de4180812cf4e1fcc1aad1600ba67f1415ed0d",
+          "thin_ns": 295250667
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-05",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 656206042,
+      "thin_fraction": 0.3584356283632024,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0014510866837323696,
+          "sha256": "fe015a52b6498ffcbf00ee513b22e8e9d6ed6666e4e39fcd0d18d40a8ddb1610",
+          "thin_ns": 235207625
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-08",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 2408078625,
+      "thin_fraction": 0.13821984321629033,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.014685539326406667,
+          "sha256": "c5a86497047f04f706e0afa9ee3c6230bd8bfe54f7f50d7aa2e107fd0acc72b1",
+          "thin_ns": 332844250
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-11",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 890675042,
+      "thin_fraction": 0.24514346613969676,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.002770165135772725,
+          "sha256": "ca62bb29d4ab9f1a29742b82bfa10cbea9e8283f3f5a07b1857df219d90f4e79",
+          "thin_ns": 218343167
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-14",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 710954042,
+      "thin_fraction": 0.327199068093912,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.004468704512372634,
+          "sha256": "321528d75b85ef0e1aa3360790f34d803a09653752b7f5f3ee192e3d1a5bf48b",
+          "thin_ns": 232623500
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-17",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 709963459,
+      "thin_fraction": 0.30983126273827005,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0048115243688199565,
+          "sha256": "7712e2d1bb29673bae616186565124b21b9e67fd64bd48e673ffc305482362ea",
+          "thin_ns": 219968875
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-20",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 1535008459,
+      "thin_fraction": 0.16820767826140037,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0030045675852030315,
+          "sha256": "a71b9ef909e8efae7ea0329867942199e59819f29bd00c36f8ab95521f8c6108",
+          "thin_ns": 258200209
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-23",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 794720750,
+      "thin_fraction": 0.2951893794140898,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0031255333032173867,
+          "sha256": "6949f3c89c6c902108ee4506f9be35e2083f7670286a1aab4e58141244589fda",
+          "thin_ns": 234593125
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-26",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 765245333,
+      "thin_fraction": 0.29738219128740506,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.002703910053706771,
+          "sha256": "2bf1388bc143d616a2548dd47b88ec173cc8d86601340b522321fc20cf3c664b",
+          "thin_ns": 227570334
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-29",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 832806334,
+      "thin_fraction": 0.27913657534694014,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.004948551924910907,
+          "sha256": "7961b358302cde5a1763df268bd187d5bc493c1c837cca7ac91d046609d018c6",
+          "thin_ns": 232466708
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-32",
+      "image_dimensions": [
+        1582,
+        1650
+      ],
+      "recognition_ns": 843346167,
+      "thin_fraction": 0.3749802126034919,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1609,
+          "width": 1557,
+          "foreground_density": 0.0030799776306445798,
+          "sha256": "118f6bb706c16da5095d811c3a848c1eee6cd1280f94d9b3d0eb3f0e9e8a05b5",
+          "thin_ns": 316238125
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-35",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 661152834,
+      "thin_fraction": 0.3650177199421942,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0011880740852281283,
+          "sha256": "154e12f9efbc1011763457baf5dd75a6e0b1e95a9f344ab878a0079efcd1d41d",
+          "thin_ns": 241332500
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-38",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 2235856209,
+      "thin_fraction": 0.13489245139556288,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.011653365457009486,
+          "sha256": "d05e93d7ca167fe8cb9eff2c212d6dba46393a0a67546b1bfee8e9cdcffed8e3",
+          "thin_ns": 301600125
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-41",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 923842834,
+      "thin_fraction": 0.25671222557753803,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0028660342317924008,
+          "sha256": "3282143b7e9276bc38f9cff6d1eb49b183a363817f0a267bef6d25d8e62627a9",
+          "thin_ns": 237161750
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-44",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 690892416,
+      "thin_fraction": 0.3353994813571669,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.004468202579932741,
+          "sha256": "9b4ec7101bc11fff579cd4ea2f382a1bc2437f9d49a6c2a58b11bfdf9c391f97",
+          "thin_ns": 231724958
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-47",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 680190709,
+      "thin_fraction": 0.32821420087935954,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.004847161572052402,
+          "sha256": "c5ab8908153e865f2ba844b4c40073dbc7b65e5b58687692255815d8ff324aa8",
+          "thin_ns": 223248250
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-50",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 1851788042,
+      "thin_fraction": 0.16503501916446656,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.003682678311499272,
+          "sha256": "ff5711e15b148ec41fb2e30497b5fa007f245f4561686cf0d0d8206a480b8464",
+          "thin_ns": 305609875
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-53",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 805701708,
+      "thin_fraction": 0.30009994964538417,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0033283140089343972,
+          "sha256": "9981ad670e82244b6bb7eee53eb0d941ec7e594c3b2baa7a83b8e85c20e0fc00",
+          "thin_ns": 241791042
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-56",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 769200750,
+      "thin_fraction": 0.28915240917276797,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.0027802037845705966,
+          "sha256": "2cadc1833e3a46b2f329b06ee8ec45d827dbb6b2f62a63343791747de6bb3c76",
+          "thin_ns": 222416250
+        }
+      ]
+    },
+    {
+      "name": "holdout/case-59",
+      "image_dimensions": [
+        1410,
+        1488
+      ],
+      "recognition_ns": 724292667,
+      "thin_fraction": 0.3296374668390782,
+      "nodes": 7,
+      "masks": [
+        {
+          "height": 1450,
+          "width": 1374,
+          "foreground_density": 0.004612759122622095,
+          "sha256": "cb9be2628f681429ca02884a7ccb155ec02f10b2d04a3227f478cb4bd51b11e0",
+          "thin_ns": 238754000
+        }
+      ]
+    },
+    {
+      "name": "extended/wide",
+      "image_dimensions": [
+        5940,
+        520
+      ],
+      "recognition_ns": 2821139917,
+      "thin_fraction": 0.11351965603342318,
+      "nodes": 28,
+      "masks": [
+        {
+          "height": 595,
+          "width": 6800,
+          "foreground_density": 0.002134948096885813,
+          "sha256": "211f70d7bdb283fdf36f479c05c5b8249d8cfaece7c3f5409446f2c2e1dc1056",
+          "thin_ns": 320254833
+        }
+      ]
+    },
+    {
+      "name": "extended/tall",
+      "image_dimensions": [
+        505,
+        6120
+      ],
+      "recognition_ns": 1656177417,
+      "thin_fraction": 0.20956910862165198,
+      "nodes": 39,
+      "masks": [
+        {
+          "height": 6800,
+          "width": 561,
+          "foreground_density": 0.0046628918947258045,
+          "sha256": "bd193153b276c2c731799959bbeb5a327783676506d1db31df82f2db3aa17a2f",
+          "thin_ns": 347083625
+        }
+      ]
+    },
+    {
+      "name": "extended/annotations",
+      "image_dimensions": [
+        1380,
+        1150
+      ],
+      "recognition_ns": 809239083,
+      "thin_fraction": 0.22100766727303506,
+      "nodes": 6,
+      "masks": [
+        {
+          "height": 1208,
+          "width": 1450,
+          "foreground_density": 0.0055355103905001144,
+          "sha256": "eb7e8d13e618519f91c20f06d92312451eb680dedf29b7d74fb66189d03189ca",
+          "thin_ns": 178848042
+        }
+      ]
+    },
+    {
+      "name": "extended/swimlanes",
+      "image_dimensions": [
+        1380,
+        1160
+      ],
+      "recognition_ns": 597557834,
+      "thin_fraction": 0.3343756547587995,
+      "nodes": 4,
+      "masks": [
+        {
+          "height": 1219,
+          "width": 1450,
+          "foreground_density": 0.003623659868179118,
+          "sha256": "fc6bc108e5840f9d90977d86e54e4f0a4f40bcdac7e5327e5452f7ef3526fb80",
+          "thin_ns": 199808792
+        }
+      ]
+    },
+    {
+      "name": "extended/shared-trunk",
+      "image_dimensions": [
+        1050,
+        970
+      ],
+      "recognition_ns": 909839791,
+      "thin_fraction": 0.3499214951349605,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 1340,
+          "width": 1450,
+          "foreground_density": 0.009981986618630983,
+          "sha256": "16126b9cf6f08dce66f4b065ac58adce9e70bd852ca982355878278546e26c58",
+          "thin_ns": 318372500
+        }
+      ]
+    },
+    {
+      "name": "extended/small",
+      "image_dimensions": [
+        244,
+        284
+      ],
+      "recognition_ns": 311592709,
+      "thin_fraction": 0.09817102299399438,
+      "nodes": 3,
+      "masks": [
+        {
+          "height": 682,
+          "width": 586,
+          "foreground_density": 0.0046065076616656495,
+          "sha256": "1d93a8e672fe08bb25204f3ff59b75a26b55bee7304a88f689e4a89e8d034576",
+          "thin_ns": 30589375
+        }
+      ]
+    },
+    {
+      "name": "extended/symbols",
+      "image_dimensions": [
+        1480,
+        780
+      ],
+      "recognition_ns": 558788125,
+      "thin_fraction": 0.1962476833236211,
+      "nodes": 5,
+      "masks": [
+        {
+          "height": 764,
+          "width": 1450,
+          "foreground_density": 0.0017205271709694891,
+          "sha256": "6ea895c850508a2c758c43e62208454952e98105161f601029b7031056bcbc3d",
+          "thin_ns": 109660875
+        }
+      ]
+    }
+  ]
+}

@@ -210,41 +210,66 @@ def metrics(rows):
                 medianRecognitionSeconds=round(float(np.median([row["metrics"]["seconds"] for row in rows])),3))
 
 
+def match_complex_nodes(case, graph):
+    sx=graph["width"]/case.image.width
+    sy=graph["height"]/case.image.height
+    pairs=[]
+    for label,(x,y) in case.steps.items():
+        for node in graph["nodes"]:
+            px,py=center(xywh(node["box"]))
+            error=math.hypot(x-px/sx,y-py/sy)
+            if error<34:
+                pairs.append((error,label,node["id"]))
+    mapping={}
+    occupied=set()
+    for _, label, id in sorted(pairs):
+        if label not in mapping and id not in occupied:
+            mapping[label]=id
+            occupied.add(id)
+    return mapping
+
+
+def score_complex(name, case, graph, seconds):
+    mapping=match_complex_nodes(case, graph)
+    predicted=graph["nodes"]
+    nodes_by_id={node["id"]:node for node in predicted}
+    confirmed={(edge["source"],edge["target"]) for edge in graph["edges"] if edge["direction"]=="forward"}
+    correct_edges=sum((mapping.get(source),mapping.get(target)) in confirmed for source,target in case.edges)
+    detected_notes=" ".join(note["text"] for note in graph.get("annotations",[]))
+    labels={edge.get("label",{}).get("text") for edge in graph["edges"]}
+    return dict(case=name,size=list(case.image.size),stepsExpected=len(case.steps),stepsPredicted=len(predicted),
+                stepsMatched=len(mapping),labelsMatched=sum(normalized(label)==normalized(nodes_by_id[id]["text"]) for label,id in mapping.items()),
+                connectionsExpected=len(case.edges),connectionsConfirmed=len(confirmed),connectionsMatched=correct_edges,
+                annotationsExpected=len(case.notes),annotationsMatched=sum(text in detected_notes for text in case.notes),
+                branchPhrasesExpected=len(case.phrases),branchPhrasesMatched=sum(text in labels for text in case.phrases),
+                recognitionSeconds=round(seconds,3))
+
+
 def complex_results():
     results=[]
     for name,make in CASES.items():
         case=make()
         start=time.perf_counter()
         graph=analyze(case.image,name,"")
-        seconds=time.perf_counter()-start
-        predicted=graph["nodes"]
-        sx=graph["width"]/case.image.width
-        sy=graph["height"]/case.image.height
-        pairs=[]
-        for label,(x,y) in case.steps.items():
-            for node in predicted:
-                px,py=center(xywh(node["box"]))
-                error=math.hypot(x-px/sx,y-py/sy)
-                if error<34:
-                    pairs.append((error,label,node["id"]))
-        mapping={}
-        occupied=set()
-        nodes_by_id={node["id"]:node for node in predicted}
-        for _, label, id in sorted(pairs):
-            if label not in mapping and id not in occupied:
-                mapping[label]=id
-                occupied.add(id)
-        confirmed={(edge["source"],edge["target"]) for edge in graph["edges"] if edge["direction"]=="forward"}
-        correct_edges=sum((mapping.get(source),mapping.get(target)) in confirmed for source,target in case.edges)
-        detected_notes=" ".join(note["text"] for note in graph.get("annotations",[]))
-        labels={edge.get("label",{}).get("text") for edge in graph["edges"]}
-        results.append(dict(case=name,size=list(case.image.size),stepsExpected=len(case.steps),stepsPredicted=len(predicted),
-                            stepsMatched=len(mapping),labelsMatched=sum(normalized(label)==normalized(nodes_by_id[id]["text"]) for label,id in mapping.items()),
-                            connectionsExpected=len(case.edges),connectionsConfirmed=len(confirmed),connectionsMatched=correct_edges,
-                            annotationsExpected=len(case.notes),annotationsMatched=sum(text in detected_notes for text in case.notes),
-                            branchPhrasesExpected=len(case.phrases),branchPhrasesMatched=sum(text in labels for text in case.phrases),
-                            recognitionSeconds=round(seconds,3)))
+        results.append(score_complex(name,case,graph,time.perf_counter()-start))
     return results
+
+
+def corpus_cases(split, corpus=None):
+    """Read the archived pixels and truth, or generate the original cases."""
+    if corpus is None:
+        for index in range(60):
+            group = "holdout" if index%3==2 else "development"
+            if split in ("all", group):
+                yield make_case(index)
+        return
+    with zipfile.ZipFile(corpus) as archive:
+        for member in sorted(archive.namelist()):
+            if not member.endswith(".png") or split!="all" and not member.startswith(split+"/"):
+                continue
+            truth = json.loads(archive.read(member.removesuffix(".png")+".json"))
+            with Image.open(io.BytesIO(archive.read(member))) as image:
+                yield image.convert("RGB"), truth
 
 
 def main():
@@ -252,16 +277,16 @@ def main():
     parser.add_argument("--output",type=Path,default=Path("evaluation"))
     parser.add_argument("--split",choices=("development","holdout","all"),default="all")
     parser.add_argument("--skip-archive",action="store_true")
+    parser.add_argument("--corpus",type=Path,help="Read the same pixels and labels from an existing corpus archive.")
     args=parser.parse_args()
+    if args.corpus and not args.skip_archive and args.corpus.resolve()==(args.output/"corpus.zip").resolve():
+        parser.error("Use --skip-archive or a separate --output directory to preserve the input corpus.")
     args.output.mkdir(parents=True,exist_ok=True)
     archive=None if args.skip_archive else zipfile.ZipFile(args.output/"corpus.zip","w",zipfile.ZIP_DEFLATED)
     rows=[]
     try:
-        for index in range(60):
-            split="holdout" if index%3==2 else "development"
-            if args.split!="all" and split!=args.split:
-                continue
-            image,truth=make_case(index)
+        for image,truth in corpus_cases(args.split,args.corpus):
+            split=truth["split"]
             if archive:
                 encoded=io.BytesIO()
                 image.save(encoded,"PNG",optimize=True)

@@ -5,6 +5,7 @@ import csv
 import heapq
 import io
 import math
+import os
 import re
 import statistics
 import subprocess
@@ -20,6 +21,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_PIXELS = 48_000_000
 MAX_SIDE = 12000
 MAX_NODES = 480
+THIN_MAX_ITERATIONS = 45
 WORK_PIXELS = 6_000_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 NEIGHBORS = ((1,0), (0,1), (-1,0), (0,-1), (1,1), (-1,1), (-1,-1), (1,-1))
@@ -31,6 +33,10 @@ TSV_HEADER = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop
 
 
 class InputError(ValueError):
+    pass
+
+
+class ThinningBackendError(RuntimeError):
     pass
 
 
@@ -637,12 +643,33 @@ def attach_words(prepared, words, shapes, precise=False, recovered=None):
 
 
 def thin(mask):
-    """Zhang–Suen thinning. Endpoints and connected crossings survive thinning."""
+    """Thin a connector mask with the backend selected for this process."""
+    backend = os.environ.get("DIAGRAMALIVE_THIN_BACKEND", "cpu")
+    if backend == "cpu":
+        return thin_cpu(mask)
+    if backend == "opencl":
+        if os.environ.get("DIAGRAMALIVE_OPENCL_URL"):
+            from .thinning_remote import thin_remote
+
+            return thin_remote(mask)
+        from .thinning_opencl import get_runner
+
+        return get_runner().thin(mask)[0]
+    raise ThinningBackendError(f"Invalid DIAGRAMALIVE_THIN_BACKEND={backend!r}. Choose cpu or opencl.")
+
+
+def thin_cpu(mask):
+    """Use OpenCV-contrib when available, otherwise use the NumPy implementation."""
     ximgproc = getattr(cv2, "ximgproc", None)
     if ximgproc is not None and hasattr(ximgproc,"thinning"):
         return ximgproc.thinning(mask)
+    return thin_numpy(mask)
+
+
+def thin_numpy(mask):
+    """Reference Zhang–Suen thinning with zeros outside the image."""
     data = np.pad((mask>0).astype(np.uint8),1)
-    for _ in range(45):
+    for _ in range(THIN_MAX_ITERATIONS):
         changed = False
         for step in (0,1):
             p = [data[:-2,1:-1],data[:-2,2:],data[1:-1,2:],data[2:,2:],

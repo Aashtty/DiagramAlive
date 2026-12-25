@@ -7,7 +7,7 @@
   "functions": {
     "api/service.py": {
       "maxDuration": 180,
-      "includeFiles": "backend/tessdata/**",
+      "includeFiles": "{backend/tessdata/**,backend/thinning_remote.py}",
       "excludeFiles": "{.vercel/**,.vercel_python_packages/**,node_modules/**,dist/**,public/**,docs/**,evaluation/**,tests/**,test-results/**,.venv/**}"
     }
   },

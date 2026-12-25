@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from PIL import Image
 
-from .recognition import InputError, analyze, decode
+from .recognition import InputError, ThinningBackendError, analyze, decode
 
 ROOT = Path(os.environ.get("DIAGRAMALIVE_DATA", Path(tempfile.gettempdir()) / "diagramalive-projects")).resolve()
 STATIC = Path(__file__).resolve().parents[1] / "dist"
@@ -96,7 +96,7 @@ def analyze_project(project, title, filename, extension):
         with lock:
             write_json(project / "detected.json",graph)
             update(project,status="done",stage=4)
-    except InputError as error:
+    except (InputError, ThinningBackendError) as error:
         update(project,status="error",error=str(error))
     except Exception as error:
         logging.exception("Diagram analysis failed")

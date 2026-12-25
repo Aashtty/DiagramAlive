@@ -35,6 +35,8 @@ Open http://127.0.0.1:8000. The service uses loopback by default. Its settings i
 
 Vercel serves the frontend and runs the Python OCR and OpenCV pipeline. Files up to 30 MB upload directly to private Vercel Blob. The Vercel build includes the English Tesseract model, and Python uses the native Tesseract library. Temporary and saved projects become inaccessible after 24 hours and 30 days, respectively. The production cleanup job removes expired files daily.
 
+To use OpenCL from the deployed app, connect the Vercel function to an HTTPS worker running on a GPU host. A standard Vercel deployment uses CPU thinning without worker setup. [Enable OpenCL on Vercel](docs/opencl.md#use-opencl-from-vercel)
+
 ## Use the workspace
 
 1. Start on the homepage and choose **Upload a flowchart**. The timeline shows OCR, shape detection, arrow tracing, and graph validation. Choose **Try a sample** for a demonstration without uploading.
@@ -52,6 +54,7 @@ Use Tab to reach controls and Enter or Space to act. Up and Down navigate the re
 - Temporary guest projects expire after 24 hours. **Save project** extends access for 30 days via a private project link. The service stores original files, registered previews, detected graphs, corrected graphs, and exported artifacts separately. Anyone with a project link can open or edit it.
 - Use the registered preview to inspect overlays and **Download the original file** in the source viewer to access the original bytes. If recognition cannot build a graph, the upload dialog offers a manual start and the workspace provides editing tools.
 - Recognition targets printed and digital flowcharts with English OCR. It includes common swimlane headings, multiword branch labels, callout text, input/output shapes, documents, and data stores. Handwriting and specialized notation such as UML and circuits are outside this release. Ambiguous crossings, faint arrows, and distorted photos can still need correction.
+- An optional OpenCL backend runs connector thinning on supported GPUs. The CPU remains the default. [OpenCL setup, correctness tests, and benchmark results](docs/opencl.md)
 
 ## Verification and deliverables
 

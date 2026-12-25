@@ -19,7 +19,7 @@ from vercel.blob import sync as blob
 from vercel.blob.errors import BlobError, BlobNotFoundError
 from vercel.blob.models import BlobPrefix
 
-from backend.recognition import InputError, analyze, decode, use_native_ocr
+from backend.recognition import InputError, ThinningBackendError, analyze, decode, use_native_ocr
 from backend.server import FILE_LIMIT, FORMATS, GRAPH_LIMIT, SAVED_LIFETIME, validate_graph
 
 PREFIX = "diagramalive/jobs/"
@@ -102,6 +102,10 @@ def analyze_project(root, meta):
 
     engine = use_native_ocr.set(True)
     try:
+        if os.environ.get("DIAGRAMALIVE_THIN_BACKEND") == "opencl":
+            from backend.thinning_remote import worker_settings
+
+            worker_settings(require_https=True)
         original = blob.get_blob(root + "original." + meta["extension"], access="private").body
         if len(original) != meta["size"] or not 0 < len(original) <= FILE_LIMIT:
             raise InputError("The uploaded file is incomplete. Upload it again to continue.")
@@ -110,7 +114,7 @@ def analyze_project(root, meta):
         graph = analyze(decode(original, filename), title, source, stage, register)
         write_json(root + "detected.json", graph)
         update(status="done", stage=4)
-    except InputError as error:
+    except (InputError, ThinningBackendError) as error:
         update(status="error", error=str(error))
     except BlobNotFoundError:
         update(status="error", error="The upload could not be found. Upload the diagram again to continue.")
