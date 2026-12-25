@@ -659,11 +659,58 @@ def thin(mask):
 
 
 def thin_cpu(mask):
-    """Use OpenCV-contrib when available, otherwise use the NumPy implementation."""
+    """Use OpenCV-contrib when available, otherwise thin sparse masks in NumPy."""
     ximgproc = getattr(cv2, "ximgproc", None)
     if ximgproc is not None and hasattr(ximgproc,"thinning"):
         return ximgproc.thinning(mask)
-    return thin_numpy(mask)
+    return thin_sparse(mask)
+
+
+def thinning_rules():
+    """Compute each subiteration's deletion rule for all 256 neighbor patterns."""
+    patterns = np.arange(256, dtype=np.uint8)[:, None]
+    neighbors = ((patterns >> np.arange(8, dtype=np.uint8)) & 1).astype(bool)
+    count = neighbors.sum(axis=1)
+    transitions = (~neighbors & np.roll(neighbors, -1, axis=1)).sum(axis=1)
+    can_delete = (count >= 2) & (count <= 6) & (transitions == 1)
+    north, east, south, west = neighbors[:, ::2].T
+    return (
+        can_delete & ~(north & east & south) & ~(east & south & west),
+        can_delete & ~(north & east & west) & ~(north & south & west),
+    )
+
+
+THINNING_RULES = thinning_rules()
+
+
+def thin_sparse(mask):
+    """Apply the reference rules to foreground pixels that can still be deleted."""
+    foreground = mask > 0
+    # On dense masks the full-image reference avoids large index arrays.
+    if np.count_nonzero(foreground) > foreground.size // 8:
+        return thin_numpy(mask)
+
+    data = np.zeros((mask.shape[0] + 2, mask.shape[1] + 2), dtype=np.uint8)
+    data[1:-1, 1:-1] = foreground
+    flat = data.ravel()
+    active = np.flatnonzero(flat)
+    stride = data.shape[1]
+    offsets = (-stride, -stride + 1, 1, stride + 1, stride, stride - 1, -1, -stride - 1)
+
+    for _ in range(THIN_MAX_ITERATIONS):
+        start_count = active.size
+        for rules in THINNING_RULES:
+            patterns = np.zeros(active.size, dtype=np.uint8)
+            for bit, offset in enumerate(offsets):
+                patterns |= flat[active + offset] << bit
+
+            # Evaluate the whole subiteration before deleting any pixels.
+            removed = rules[patterns]
+            flat[active[removed]] = 0
+            active = active[~removed]
+        if active.size == start_count:
+            break
+    return data[1:-1, 1:-1] * 255
 
 
 def thin_numpy(mask):

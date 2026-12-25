@@ -1,6 +1,19 @@
 # OpenCL connector thinning
 
-DiagramAlive thins the binary connector mask after morphological closing and before tracing the skeleton. The default CPU dispatch uses OpenCV-contrib’s `ximgproc.thinning` when available and the NumPy Zhang–Suen implementation otherwise. OpenCL is opt-in and matches the NumPy implementation’s zero border, two subiterations, and 45-iteration cap. The two CPU implementations are separate comparison baselines because OpenCV-contrib can handle border pixels and convergence differently.
+DiagramAlive thins the binary connector mask after morphological closing and before tracing the skeleton. The CPU dispatch uses OpenCV-contrib’s `ximgproc.thinning` when available and sparse NumPy thinning otherwise. The sparse and OpenCL implementations follow the NumPy reference’s zero border, two subiterations, and 45-iteration cap. OpenCV-contrib can handle border pixels and convergence differently.
+
+## CPU thinning on Vercel
+
+The standard Vercel installation uses OpenCV headless and runs the sparse NumPy implementation in the existing Python function. It applies the Zhang–Suen rules to foreground pixels and drops each deleted pixel from later passes. Dense masks use the full-image NumPy implementation to bound memory. Leave `DIAGRAMALIVE_THIN_BACKEND` unset or set it to `cpu`. This configuration works without a GPU worker.
+
+```sh
+.venv/bin/python -m backend.benchmark_thinning --backend cpu --compare-numpy \
+  --threads 1 --warmups 3 --repeats 7 --output /tmp/diagramalive-online-cpu/timings.json
+```
+
+The command uses the saved holdout corpus and the extended diagrams. It reports both full recognition runs and replays each captured mask against the full-image reference.
+
+On a local Apple M5 run, the median of 27 per-mask thinning times fell from 212.0 ms to 4.3 ms. Median full recognition on the 20 held-out diagrams fell from 800 ms to 547 ms, about 32%. All 27 captured masks and reconstructed graphs matched the full-image NumPy reference exactly. These timings measure recognition locally, apart from upload and cloud startup time.
 
 ## Setup and device selection
 
@@ -118,7 +131,9 @@ Replay uses identical masks, five warmups, and 30 measurements for each implemen
 
 The runner reuses its context, compiled program, queue, and allocated buffers. One lock serializes calls to that runner. Each work-item handles one pixel and reads only the previous subiteration’s image. The buffers swap between passes, and a one-word device flag tells the host when to stop. Synchronizing the flag once per full iteration limits transfers but still has a cost, especially on small masks or on masks that require many iterations.
 
-## Measured results
+## Earlier OpenCL measurements
+
+These measurements compare OpenCL with the earlier full-image NumPy CPU path and with OpenCV-contrib. The optimized CPU comparison is under [CPU thinning on Vercel](#cpu-thinning-on-vercel).
 
 The pre-change profile used the saved 20-case holdout and all seven existing extended cases. Thinning took a median 236.2 ms and a median 29.9% of recognition time on the holdout. The high-density examples were holdout case 08 and the extended shared-trunk diagram. Density is the proportion of foreground pixels at the actual thinning call. [Raw pre-change profile](../evaluation/opencl/pre-change.json)
 

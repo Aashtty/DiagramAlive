@@ -58,6 +58,21 @@ class ThinDispatchTests(unittest.TestCase):
                 self.assertEqual(output.dtype, np.uint8)
                 self.assertTrue(np.isin(output, (0, 255)).all())
 
+    def test_sparse_cpu_matches_reference_on_mask_edges_and_at_iteration_limit(self):
+        masks = {name: np.pad(mask, 35) for name, mask in drawn_masks().items()}
+        sparse_border = np.zeros((301, 451), dtype=np.uint8)
+        sparse_border[:4, :240] = 255
+        sparse_border[-3:, -90:] = 255
+        sparse_border[40:230, 0:5] = 255
+        masks.update({"sparse border": sparse_border, "sparse iteration cap": np.pad(drawn_masks()["iteration cap"], 215)})
+        for name, mask in masks.items():
+            with self.subTest(mask=name):
+                before = mask.copy()
+                result = recognition.thin_sparse(mask)
+                np.testing.assert_array_equal(result, recognition.thin_numpy(mask))
+                np.testing.assert_array_equal(mask, before)
+                self.assertEqual(result.dtype, np.uint8)
+
     def test_no_gpu_diagnostic_and_no_fallback(self):
         platform = SimpleNamespace(get_devices=lambda *,device_type: [])
         cl = SimpleNamespace(get_platforms=lambda: [platform], device_type=SimpleNamespace(GPU=4), Error=RuntimeError)

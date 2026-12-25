@@ -35,7 +35,7 @@ Open http://127.0.0.1:8000. The service uses loopback by default. Its settings i
 
 Vercel serves the frontend and runs the Python OCR and OpenCV pipeline. Files up to 30 MB upload directly to private Vercel Blob. The Vercel build includes the English Tesseract model, and Python uses the native Tesseract library. Temporary and saved projects become inaccessible after 24 hours and 30 days, respectively. The production cleanup job removes expired files daily.
 
-To use OpenCL from the deployed app, connect the Vercel function to an HTTPS worker running on a GPU host. A standard Vercel deployment uses CPU thinning without worker setup. [Enable OpenCL on Vercel](docs/opencl.md#use-opencl-from-vercel)
+The standard Vercel deployment uses sparse CPU thinning to process connector pixels on the existing Python function. Leave `DIAGRAMALIVE_THIN_BACKEND` unset or set it to `cpu` to use it. The optional OpenCL mode uses a separate HTTPS GPU worker. [CPU optimization and optional OpenCL setup](docs/opencl.md)
 
 ## Use the workspace
 

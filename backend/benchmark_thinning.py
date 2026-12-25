@@ -91,7 +91,8 @@ def metadata(args, cv2, runner):
 def time_recognition(recognition, image, title, backend):
     """Time analyze and its actual thin calls without copying or hashing inside the timed region."""
     calls = []
-    original = recognition.thin
+    original = recognition.thin_numpy if backend == "numpy" else recognition.thin
+    configured_backend = "cpu" if backend == "numpy" else backend
 
     def wrapped(mask):
         start = perf_counter_ns()
@@ -99,7 +100,7 @@ def time_recognition(recognition, image, title, backend):
         calls.append((mask, result, perf_counter_ns() - start))
         return result
 
-    with patch.dict(os.environ, {"DIAGRAMALIVE_THIN_BACKEND": backend, "DIAGRAMALIVE_OPENCL_URL": ""}), \
+    with patch.dict(os.environ, {"DIAGRAMALIVE_THIN_BACKEND": configured_backend, "DIAGRAMALIVE_OPENCL_URL": ""}), \
             patch.object(recognition, "thin", wrapped):
         start = perf_counter_ns()
         graph = recognition.analyze(image, title, "")
@@ -170,11 +171,9 @@ def capture(args, backends, rng, recognition, evaluate, np):
 
 
 def make_replayers(recognition, cv2, runner):
-    implementations = {"cpu": recognition.thin_cpu}
+    implementations = {"cpu": recognition.thin_cpu, "numpy": recognition.thin_numpy}
     contrib = hasattr(getattr(cv2, "ximgproc", None), "thinning")
-    aliases = {"opencv-contrib" if contrib else "numpy": "cpu"}
-    if contrib:
-        implementations["numpy"] = recognition.thin_numpy
+    aliases = {"opencv-contrib" if contrib else "sparse-numpy": "cpu"}
     if runner:
         implementations["opencl"] = runner.thin
     return implementations, aliases
@@ -286,6 +285,7 @@ def main():
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--profile-only", action="store_true", help="Capture and evaluate without replaying the masks.")
+    parser.add_argument("--compare-numpy", action="store_true", help="Also time full recognition with the NumPy reference.")
     parser.add_argument("--corpus", type=Path, default=Path("evaluation/corpus.zip"))
     parser.add_argument("--output", type=Path, default=Path("evaluation/opencl/timings.json"))
     args = parser.parse_args()
@@ -319,6 +319,8 @@ def main():
     info["implementation_aliases"] = aliases
     first_gpu = None
     backends = ["cpu", "opencl"] if runner else ["cpu"]
+    if args.compare_numpy:
+        backends.append("numpy")
     rng = random.Random(args.seed)
     if runner:
         # Record first dispatch on one real mask after separate context / program setup.
