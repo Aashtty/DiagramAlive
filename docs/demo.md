@@ -1,21 +1,15 @@
-# Two-minute demo
+# Two-minute DiagramAlive demo
 
-**0:00–0:20 · Open the sample**
+Open the [Support ticket triage sample](https://diagramalive.vercel.app/?sample=support-ticket-triage). It has seven steps and a faint **No** arrow, which gives you a concrete correction to show.
 
-Open the DiagramAlive homepage and choose **Try a sample**. Say “DiagramAlive turns a diagram you can only see into a process you can actually explore.” Select **Is it urgent?** to show the same step highlighted on the source and on the reconstruction. Point out the dashed No connection and the review count.
+| Time | On screen | What to explain |
+| --- | --- | --- |
+| 0:00–0:20 | Select **Is it urgent?** and point to the same decision in the original. | DiagramAlive turns the image into a graph of named steps and directed connections. The source stays visible for comparison. |
+| 0:20–0:45 | Open **1 item to review** and choose **Add to standard queue** for the faint arrow. | A tentative connection stays open for review until someone checks the source. Confirming it makes that branch available for tracing. |
+| 0:45–1:05 | Select **Receive support ticket**, choose **Edit step**, and rename it to **Log support ticket**. | The editor shows the original crop. A step can also be moved or connected directly from the canvas. |
+| 1:05–1:30 | Switch to **Outline**. Press **/**, type **urgent**, then press Enter. Follow a branch with the keyboard or open **View paths** to trace it visually. | The diagram and outline use the same edited graph. The outline gives a text route through the branches. |
+| 1:30–2:00 | Clear search and choose **Review workspace**, then **Mark reviewed** and confirm. Export **Accessible HTML**. Open the file, find **Is it urgent?** in the outline, and follow its **No** branch. | The exported file carries its own diagram, outline, search, and navigation and opens offline. |
 
-**0:20–0:45 · Resolve uncertainty**
+To demo image recognition itself, upload the [equipment inspection fixture](../tests/fixtures/equipment-inspection.png). It should reconstruct **Start**, **Inspect equipment**, **Record inspection**, and **End**, with three directed connections. The built-in sample starts with a preloaded graph.
 
-Select **1 item to review**. Read the question about the faint arrowhead and compare the original line with the suggested targets. Choose **Add to standard queue**. Show the updated graph and the cleared queue.
-
-**0:45–1:15 · Explore by keyboard**
-
-Switch to **Outline**. Press **/**, enter **urgent**, and press Enter. Use Tab to reach the branch links and Enter to follow **Add to standard queue**. Open **View paths**, choose one of the confirmed paths, and show the route lighting up on the blueprint.
-
-**1:15–1:40 · Export**
-
-Open the review panel and switch back to the outline. Explain that the reviewer checks reading order and branch relationships against the original. Choose **Mark reviewed**, confirm the checkbox, then export **Accessible HTML**.
-
-**1:40–2:00 · Open offline**
-
-Open the downloaded HTML from disk. Tab to **Skip to process outline** and activate it. Search for **urgent** and follow a branch link. Show that the file contains both the flowchart and the structured process.
+[Arrow review screenshot](screenshots/review.png) · [Step editor screenshot](screenshots/edit-step.png) · [Recognition evaluation](evaluation.md)

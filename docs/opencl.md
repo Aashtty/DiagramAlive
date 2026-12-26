@@ -1,6 +1,6 @@
 # OpenCL connector thinning
 
-DiagramAlive thins the binary connector mask after morphological closing and before tracing the skeleton. The CPU dispatch uses OpenCV-contrib’s `ximgproc.thinning` when available and sparse NumPy thinning otherwise. The sparse and OpenCL implementations follow the NumPy reference’s zero border, two subiterations, and 45-iteration cap. OpenCV-contrib can handle border pixels and convergence differently.
+DiagramAlive thins the binary connector mask after morphological closing and before tracing the skeleton. OpenCL runs this stage on a local GPU. OCR, shape detection, and graph construction run on the CPU. The CPU dispatch uses OpenCV-contrib’s `ximgproc.thinning` when available and sparse NumPy thinning otherwise. The sparse and OpenCL implementations follow the NumPy reference’s zero border, two subiterations, and 45-iteration cap. OpenCV-contrib can handle border pixels and convergence differently. [OpenCL kernel](../backend/kernels/thinning.cl) · [PyOpenCL runner](../backend/thinning_opencl.py)
 
 ## Set up a local GPU
 

@@ -26,6 +26,10 @@ Imagine a flowchart for equipment inspection. It has a **Start**, a step called 
 6. Try **Annotations**, **Fullscreen reconstruction**, and **Enlarge original**. These help with lane headings, notes, and dense diagrams.
 7. Mark the graph reviewed after checking the reading order and relationships. Export **HTML** to open an interactive copy offline, **JSON** to inspect or reuse the graph data, **SVG** for vector artwork, or **plain text** for a compact process description.
 
+### Correct the diagram by clicking
+
+Select a step, then use **Edit step** to change its label or type, **Move** to choose a new position, or **Connect** to choose its destination. Choose **Add step**, then click in the original or the reconstruction to place the new box. The editor includes a crop of the original around the box. **Use form** is available when you prefer to enter the position or endpoints by keyboard. Select an arrow and choose **Edit arrow** to reverse it or change its endpoints or label. [Step editor screenshot](screenshots/edit-step.png)
+
 ### Try a real upload
 
 Choose **Upload a flowchart** and select [equipment-inspection.png](../tests/fixtures/equipment-inspection.png). The expected result is four named steps and three directed arrows. Use **Save project** to get an editable link that lasts 30 days. Treat that link like a password. Anyone who has it can open and edit the saved project while it is active.
@@ -181,6 +185,8 @@ Read `App.tsx` in this order.
 ### Drawing, resizing, and accessible controls
 
 The reconstruction uses **SVG**, a vector format that can draw boxes and lines from coordinates. The canvas changes how much of its world fits on screen by adjusting the viewport. The source viewer shows the registered raster with overlays in matching coordinates. `GraphView.tsx` handles canvas size, focus, pan, and zoom. `useExpandedPanel()` manages fullscreen and the in-page expanded mode when browser fullscreen is unavailable.
+
+When you place or move a step, the SVG converts the click from screen pixels into registered image coordinates. This keeps the two views aligned as you zoom or resize the window. Moving a step recalculates its connections in the same graph edit, so Undo can restore both the old position and the old arrows.
 
 The HTML outline exposes headings, buttons, and branch controls with names. Focus management helps after jump actions. Announcements communicate outcomes such as a completed save. Reduced motion changes route animation without removing its text equivalent. Light and dark themes use CSS variables, with the selected theme stored in the browser. When you change a view, test the keyboard, the two themes, and a narrow screen as well as the mouse. [Workspace state](../src/App.tsx) · [UI components](../src/ui.tsx) · [Viewport hook](../src/viewport.ts) · [Accessibility test notes](accessibility.md)
 
